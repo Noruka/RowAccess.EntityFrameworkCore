@@ -236,6 +236,8 @@ ROWACCESS_PROVIDER=sqlserver dotnet test RowAccess.EntityFrameworkCore.slnx
 
 On Windows PowerShell, set the variable with `$env:ROWACCESS_PROVIDER = "postgres"` before `dotnet test`.
 
+To run the tests against another EF Core version, pass `-p:EfCoreVersion=...` (for example `-p:EfCoreVersion=11.0.0`). See [Validating a new EF Core version](CONTRIBUTING.md#validating-a-new-ef-core-version).
+
 ### Benchmarks
 
 ```bash
