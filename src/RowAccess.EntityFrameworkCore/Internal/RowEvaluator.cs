@@ -38,7 +38,8 @@ internal static class RowEvaluator
         body = subs.Visit(body);
         body = await Resolve(db, body, subs.Pending, isAsync, ct).ConfigureAwait(false);
 
-        return Expression.Lambda<Func<bool>>(body).Compile()();
+        // Evaluated once, so interpreting is much cheaper than compiling to IL.
+        return Expression.Lambda<Func<bool>>(body).Compile(preferInterpretation: true)();
     }
 
     /// <summary>Runs the pending queries and replaces each slot with its value.</summary>
