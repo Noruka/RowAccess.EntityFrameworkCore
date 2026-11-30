@@ -91,7 +91,7 @@ Subject keys follow a fixed convention: `u:{id}` for users, `m:{id}` for machine
 
 ## Reading data
 
-`ApplyAccessFilter()` runs every time a query is built, so it knows the current subject. With `UseRowAccess`, `AccessQueryProvider` (a subclass of EF Core's query provider, scoped to the `DbContext`) calls it for every unmarked protected root just before EF Core extracts parameters and looks up its query cache:
+`ApplyAccessFilter()` runs every time a query is built, so it knows the current subject. With `UseRowAccess`, `AccessQueryProvider` (an internal subclass of EF Core's query provider, scoped to the `DbContext`) calls it for every unmarked protected root just before EF Core extracts parameters and looks up its query cache:
 
 1. It finds the entity configuration and the grants of the requested action.
 2. It turns each rule into a LINQ predicate. User-specific values (subject id, context key, `Values` lists) are captured variables, so EF Core sends them as SQL parameters.
@@ -141,6 +141,6 @@ Pooled `DbContext` instances are created once and reused, so the access context 
 |---|---|
 | Lazy loading | Not supported; fails closed. |
 | Column visibility | Per query (union of denied columns), not per row. |
-| MySQL on EF Core 10 | Supported through the `Microting.EntityFrameworkCore.MySql` fork, because the official Pomelo provider has no EF Core 10 release yet. |
+| MySQL and MariaDB on EF Core 10 | Supported through the `Microting.EntityFrameworkCore.MySql` fork, because the official Pomelo provider has no EF Core 10 release yet. |
 | Performance | Measured on SQLite, SQL Server and PostgreSQL ([results](performance.md)): reads cost about the same as a hand-written filter, `Values` grants on the same property are merged into one `IN`, and scope checks in `SaveChanges` are batched. |
 | Operations | No built-in migrations for the grant table, administration UI or `Explain()` yet. Logs, metrics and traces are described in [Diagnostics](diagnostics.md). |
