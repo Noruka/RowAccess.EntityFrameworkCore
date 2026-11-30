@@ -1,0 +1,400 @@
+#nullable enable
+RowAccess.EntityFrameworkCore.AccessAction
+RowAccess.EntityFrameworkCore.AccessAction.Create = 1 -> RowAccess.EntityFrameworkCore.AccessAction
+RowAccess.EntityFrameworkCore.AccessAction.Delete = 3 -> RowAccess.EntityFrameworkCore.AccessAction
+RowAccess.EntityFrameworkCore.AccessAction.Read = 0 -> RowAccess.EntityFrameworkCore.AccessAction
+RowAccess.EntityFrameworkCore.AccessAction.Update = 2 -> RowAccess.EntityFrameworkCore.AccessAction
+RowAccess.EntityFrameworkCore.AccessContext
+RowAccess.EntityFrameworkCore.AccessContext.AccessContext() -> void
+RowAccess.EntityFrameworkCore.AccessContext.Bypass.get -> bool
+RowAccess.EntityFrameworkCore.AccessContext.Bypass.set -> void
+RowAccess.EntityFrameworkCore.AccessContext.ContextKey.get -> string?
+RowAccess.EntityFrameworkCore.AccessContext.ContextKey.set -> void
+RowAccess.EntityFrameworkCore.AccessContext.ContextKeys.get -> System.Collections.Generic.IReadOnlyList<string!>!
+RowAccess.EntityFrameworkCore.AccessContext.ContextKeys.set -> void
+RowAccess.EntityFrameworkCore.AccessContext.Grants.get -> System.Collections.Generic.IReadOnlyList<RowAccess.EntityFrameworkCore.AccessGrant!>!
+RowAccess.EntityFrameworkCore.AccessContext.LoadGrantsAsync(RowAccess.EntityFrameworkCore.IAccessGrantStore! store, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+RowAccess.EntityFrameworkCore.AccessContext.SetGrants(System.Collections.Generic.IEnumerable<RowAccess.EntityFrameworkCore.AccessGrant!>! grants) -> void
+RowAccess.EntityFrameworkCore.AccessContext.Subject.get -> RowAccess.EntityFrameworkCore.AccessSubject?
+RowAccess.EntityFrameworkCore.AccessContext.Subject.set -> void
+RowAccess.EntityFrameworkCore.AccessContextMissingException
+RowAccess.EntityFrameworkCore.AccessContextMissingException.AccessContextMissingException() -> void
+RowAccess.EntityFrameworkCore.AccessContextMissingException.AccessContextMissingException(string? message) -> void
+RowAccess.EntityFrameworkCore.AccessContextMissingException.AccessContextMissingException(string? message, System.Exception? innerException) -> void
+RowAccess.EntityFrameworkCore.AccessControlException
+RowAccess.EntityFrameworkCore.AccessControlException.AccessControlException() -> void
+RowAccess.EntityFrameworkCore.AccessControlException.AccessControlException(string? message) -> void
+RowAccess.EntityFrameworkCore.AccessControlException.AccessControlException(string? message, System.Exception? innerException) -> void
+RowAccess.EntityFrameworkCore.AccessDbContextExtensions
+RowAccess.EntityFrameworkCore.AccessDbContextFactory<TContext>
+RowAccess.EntityFrameworkCore.AccessDbContextFactory<TContext>.AccessDbContextFactory(Microsoft.EntityFrameworkCore.IDbContextFactory<TContext!>! pool, RowAccess.EntityFrameworkCore.IAccessContext! access) -> void
+RowAccess.EntityFrameworkCore.AccessDbContextFactory<TContext>.CreateDbContext() -> TContext!
+RowAccess.EntityFrameworkCore.AccessDbContextOptionsExtensions
+RowAccess.EntityFrameworkCore.AccessDecisions
+RowAccess.EntityFrameworkCore.AccessDeniedException
+RowAccess.EntityFrameworkCore.AccessDeniedException.AccessDeniedException() -> void
+RowAccess.EntityFrameworkCore.AccessDeniedException.AccessDeniedException(string? message) -> void
+RowAccess.EntityFrameworkCore.AccessDeniedException.AccessDeniedException(string? message, System.Exception? innerException) -> void
+RowAccess.EntityFrameworkCore.AccessEvents
+RowAccess.EntityFrameworkCore.AccessEvents.AccessEvents() -> void
+RowAccess.EntityFrameworkCore.AccessEvents.OnAfterAccessFilter -> System.Action<RowAccess.EntityFrameworkCore.AfterAccessFilterArgs!>?
+RowAccess.EntityFrameworkCore.AccessEvents.OnBeforeAccessFilter -> System.Action<RowAccess.EntityFrameworkCore.BeforeAccessFilterArgs!>?
+RowAccess.EntityFrameworkCore.AccessGrant
+RowAccess.EntityFrameworkCore.AccessGrant.AccessGrant() -> void
+RowAccess.EntityFrameworkCore.AccessGrant.ContextKey.get -> string?
+RowAccess.EntityFrameworkCore.AccessGrant.ContextKey.set -> void
+RowAccess.EntityFrameworkCore.AccessGrant.Entity.get -> string!
+RowAccess.EntityFrameworkCore.AccessGrant.Entity.set -> void
+RowAccess.EntityFrameworkCore.AccessGrant.GetRule() -> RowAccess.EntityFrameworkCore.AccessRule!
+RowAccess.EntityFrameworkCore.AccessGrant.Id.get -> int
+RowAccess.EntityFrameworkCore.AccessGrant.Id.set -> void
+RowAccess.EntityFrameworkCore.AccessGrant.Permission.get -> string!
+RowAccess.EntityFrameworkCore.AccessGrant.Permission.set -> void
+RowAccess.EntityFrameworkCore.AccessGrant.RuleJson.get -> string!
+RowAccess.EntityFrameworkCore.AccessGrant.RuleJson.set -> void
+RowAccess.EntityFrameworkCore.AccessGrant.SubjectKey.get -> string!
+RowAccess.EntityFrameworkCore.AccessGrant.SubjectKey.set -> void
+RowAccess.EntityFrameworkCore.AccessGrantKey
+RowAccess.EntityFrameworkCore.AccessGrantKey.AccessGrantKey() -> void
+RowAccess.EntityFrameworkCore.AccessGrantKey.AccessGrantKey(string! SubjectKey, string? ContextKey, string! Permission, string! Entity) -> void
+RowAccess.EntityFrameworkCore.AccessGrantKey.ContextKey.get -> string?
+RowAccess.EntityFrameworkCore.AccessGrantKey.ContextKey.init -> void
+RowAccess.EntityFrameworkCore.AccessGrantKey.Deconstruct(out string! SubjectKey, out string? ContextKey, out string! Permission, out string! Entity) -> void
+RowAccess.EntityFrameworkCore.AccessGrantKey.Entity.get -> string!
+RowAccess.EntityFrameworkCore.AccessGrantKey.Entity.init -> void
+RowAccess.EntityFrameworkCore.AccessGrantKey.Equals(RowAccess.EntityFrameworkCore.AccessGrantKey other) -> bool
+RowAccess.EntityFrameworkCore.AccessGrantKey.Permission.get -> string!
+RowAccess.EntityFrameworkCore.AccessGrantKey.Permission.init -> void
+RowAccess.EntityFrameworkCore.AccessGrantKey.SubjectKey.get -> string!
+RowAccess.EntityFrameworkCore.AccessGrantKey.SubjectKey.init -> void
+RowAccess.EntityFrameworkCore.AccessGrantValidator
+RowAccess.EntityFrameworkCore.AccessModelBuilderExtensions
+RowAccess.EntityFrameworkCore.AccessOptions
+RowAccess.EntityFrameworkCore.AccessOptions.AccessOptions() -> void
+RowAccess.EntityFrameworkCore.AccessOptions.ApplyConfiguration<T>(RowAccess.EntityFrameworkCore.IEntityAccessConfiguration<T!>! configuration) -> RowAccess.EntityFrameworkCore.AccessOptions!
+RowAccess.EntityFrameworkCore.AccessOptions.ApplyConfigurationsFromAssembly(System.Reflection.Assembly! assembly) -> RowAccess.EntityFrameworkCore.AccessOptions!
+RowAccess.EntityFrameworkCore.AccessOptions.ApplyModel(Microsoft.EntityFrameworkCore.Metadata.IModel! model) -> void
+RowAccess.EntityFrameworkCore.AccessOptions.BindContextByConvention(string! propertyName) -> RowAccess.EntityFrameworkCore.AccessOptions!
+RowAccess.EntityFrameworkCore.AccessOptions.CanIgnoreAccessFilter.get -> System.Func<RowAccess.EntityFrameworkCore.IAccessContext!, System.Type!, bool>!
+RowAccess.EntityFrameworkCore.AccessOptions.CanIgnoreAccessFilter.set -> void
+RowAccess.EntityFrameworkCore.AccessOptions.CompiledQueries.get -> RowAccess.EntityFrameworkCore.CompiledQueryBehavior
+RowAccess.EntityFrameworkCore.AccessOptions.CompiledQueries.set -> void
+RowAccess.EntityFrameworkCore.AccessOptions.ContextConvention.get -> string?
+RowAccess.EntityFrameworkCore.AccessOptions.Entity<T>(System.Action<RowAccess.EntityFrameworkCore.EntityAccessBuilder<T!>!>? configure = null) -> RowAccess.EntityFrameworkCore.AccessOptions!
+RowAccess.EntityFrameworkCore.AccessOptions.Entity<T>(string! name, System.Action<RowAccess.EntityFrameworkCore.EntityAccessBuilder<T!>!>! configure) -> RowAccess.EntityFrameworkCore.AccessOptions!
+RowAccess.EntityFrameworkCore.AccessOptions.EntityName<T>() -> string!
+RowAccess.EntityFrameworkCore.AccessOptions.EntityNames(RowAccess.EntityFrameworkCore.EntityNameStyle style) -> RowAccess.EntityFrameworkCore.AccessOptions!
+RowAccess.EntityFrameworkCore.AccessOptions.EntityNames(System.Func<System.Type!, string!>! naming) -> RowAccess.EntityFrameworkCore.AccessOptions!
+RowAccess.EntityFrameworkCore.AccessOptions.Events.get -> RowAccess.EntityFrameworkCore.AccessEvents!
+RowAccess.EntityFrameworkCore.AccessOptions.GetConfigByName(string! name) -> RowAccess.EntityFrameworkCore.EntityAccessConfig?
+RowAccess.EntityFrameworkCore.AccessOptions.MissingContext.get -> RowAccess.EntityFrameworkCore.MissingIdentityBehavior
+RowAccess.EntityFrameworkCore.AccessOptions.MissingContext.set -> void
+RowAccess.EntityFrameworkCore.AccessOptions.MissingIdentity.get -> RowAccess.EntityFrameworkCore.MissingIdentityBehavior
+RowAccess.EntityFrameworkCore.AccessOptions.MissingIdentity.set -> void
+RowAccess.EntityFrameworkCore.AccessOptions.OnWriteDenied.get -> System.Func<RowAccess.EntityFrameworkCore.WriteDeniedContext!, RowAccess.EntityFrameworkCore.WriteDeniedBehavior>!
+RowAccess.EntityFrameworkCore.AccessOptions.OnWriteDenied.set -> void
+RowAccess.EntityFrameworkCore.AccessOptions.Scope<TSource>(string! name, System.Linq.Expressions.Expression<System.Func<TSource, object?>!>! subject, System.Linq.Expressions.Expression<System.Func<TSource, object?>!>! value, System.Linq.Expressions.Expression<System.Func<TSource, object?>!>? context = null) -> RowAccess.EntityFrameworkCore.AccessOptions!
+RowAccess.EntityFrameworkCore.AccessOptions.Scope<TSource>(string! name, string! subjectProperty, string! valueProperty, string? contextProperty = null) -> RowAccess.EntityFrameworkCore.AccessOptions!
+RowAccess.EntityFrameworkCore.AccessQueryInterceptor
+RowAccess.EntityFrameworkCore.AccessQueryInterceptor.AccessQueryInterceptor(RowAccess.EntityFrameworkCore.AccessOptions! options) -> void
+RowAccess.EntityFrameworkCore.AccessQueryInterceptor.Invocations.get -> int
+RowAccess.EntityFrameworkCore.AccessQueryInterceptor.Options.get -> RowAccess.EntityFrameworkCore.AccessOptions!
+RowAccess.EntityFrameworkCore.AccessQueryInterceptor.QueryCompilationStarting(System.Linq.Expressions.Expression! queryExpression, Microsoft.EntityFrameworkCore.Diagnostics.QueryExpressionEventData! eventData) -> System.Linq.Expressions.Expression!
+RowAccess.EntityFrameworkCore.AccessQueryableExtensions
+RowAccess.EntityFrameworkCore.AccessRule
+RowAccess.EntityFrameworkCore.AccessRule.AccessRule() -> void
+RowAccess.EntityFrameworkCore.AccessRule.Conditions.get -> System.Collections.Generic.List<RowAccess.EntityFrameworkCore.FieldCondition!>?
+RowAccess.EntityFrameworkCore.AccessRule.Conditions.set -> void
+RowAccess.EntityFrameworkCore.AccessRule.DeniedColumns.get -> System.Collections.Generic.List<string!>!
+RowAccess.EntityFrameworkCore.AccessRule.DeniedColumns.set -> void
+RowAccess.EntityFrameworkCore.AccessRule.Kind.get -> RowAccess.EntityFrameworkCore.RuleKind
+RowAccess.EntityFrameworkCore.AccessRule.Kind.set -> void
+RowAccess.EntityFrameworkCore.AccessRule.Property.get -> string?
+RowAccess.EntityFrameworkCore.AccessRule.Property.set -> void
+RowAccess.EntityFrameworkCore.AccessRule.Scope.get -> string?
+RowAccess.EntityFrameworkCore.AccessRule.Scope.set -> void
+RowAccess.EntityFrameworkCore.AccessRule.ToJson() -> string!
+RowAccess.EntityFrameworkCore.AccessRule.Values.get -> System.Collections.Generic.List<System.Text.Json.JsonElement>?
+RowAccess.EntityFrameworkCore.AccessRule.Values.set -> void
+RowAccess.EntityFrameworkCore.AccessRule.Version.get -> int
+RowAccess.EntityFrameworkCore.AccessRule.Version.set -> void
+RowAccess.EntityFrameworkCore.AccessRuleValidationException
+RowAccess.EntityFrameworkCore.AccessRuleValidationException.AccessRuleValidationException(System.Collections.Generic.IReadOnlyList<string!>! errors) -> void
+RowAccess.EntityFrameworkCore.AccessRuleValidationException.Errors.get -> System.Collections.Generic.IReadOnlyList<string!>!
+RowAccess.EntityFrameworkCore.AccessSaveChangesInterceptor
+RowAccess.EntityFrameworkCore.AccessSaveChangesInterceptor.AccessSaveChangesInterceptor(RowAccess.EntityFrameworkCore.AccessOptions! options) -> void
+RowAccess.EntityFrameworkCore.AccessSubject
+RowAccess.EntityFrameworkCore.AccessSubject.<Clone>$() -> RowAccess.EntityFrameworkCore.AccessSubject!
+RowAccess.EntityFrameworkCore.AccessSubject.AccessSubject(string! Id, RowAccess.EntityFrameworkCore.SubjectKind Kind = RowAccess.EntityFrameworkCore.SubjectKind.User, System.Collections.Generic.IReadOnlyList<string!>? Roles = null) -> void
+RowAccess.EntityFrameworkCore.AccessSubject.Deconstruct(out string! Id, out RowAccess.EntityFrameworkCore.SubjectKind Kind, out System.Collections.Generic.IReadOnlyList<string!>? Roles) -> void
+RowAccess.EntityFrameworkCore.AccessSubject.Equals(RowAccess.EntityFrameworkCore.AccessSubject? other) -> bool
+RowAccess.EntityFrameworkCore.AccessSubject.GrantKeys() -> System.Collections.Generic.IReadOnlyList<string!>!
+RowAccess.EntityFrameworkCore.AccessSubject.Id.get -> string!
+RowAccess.EntityFrameworkCore.AccessSubject.Id.init -> void
+RowAccess.EntityFrameworkCore.AccessSubject.Kind.get -> RowAccess.EntityFrameworkCore.SubjectKind
+RowAccess.EntityFrameworkCore.AccessSubject.Kind.init -> void
+RowAccess.EntityFrameworkCore.AccessSubject.Roles.get -> System.Collections.Generic.IReadOnlyList<string!>?
+RowAccess.EntityFrameworkCore.AccessSubject.Roles.init -> void
+RowAccess.EntityFrameworkCore.AfterAccessFilterArgs
+RowAccess.EntityFrameworkCore.AfterAccessFilterArgs.Access.get -> RowAccess.EntityFrameworkCore.IAccessContext!
+RowAccess.EntityFrameworkCore.AfterAccessFilterArgs.Action.get -> RowAccess.EntityFrameworkCore.AccessAction
+RowAccess.EntityFrameworkCore.AfterAccessFilterArgs.Decision.get -> string!
+RowAccess.EntityFrameworkCore.AfterAccessFilterArgs.DeniedColumns.get -> System.Collections.Generic.IReadOnlyList<string!>!
+RowAccess.EntityFrameworkCore.AfterAccessFilterArgs.EntityType.get -> System.Type!
+RowAccess.EntityFrameworkCore.AfterAccessFilterArgs.NavigatedFrom.get -> System.Type?
+RowAccess.EntityFrameworkCore.AfterAccessFilterArgs.Predicate.get -> System.Linq.Expressions.Expression?
+RowAccess.EntityFrameworkCore.BeforeAccessFilterArgs
+RowAccess.EntityFrameworkCore.BeforeAccessFilterArgs.Access.get -> RowAccess.EntityFrameworkCore.IAccessContext!
+RowAccess.EntityFrameworkCore.BeforeAccessFilterArgs.Action.get -> RowAccess.EntityFrameworkCore.AccessAction
+RowAccess.EntityFrameworkCore.BeforeAccessFilterArgs.AddPredicate<T>(System.Linq.Expressions.Expression<System.Func<T, bool>!>! predicate) -> void
+RowAccess.EntityFrameworkCore.BeforeAccessFilterArgs.Bypass.get -> bool
+RowAccess.EntityFrameworkCore.BeforeAccessFilterArgs.Bypass.set -> void
+RowAccess.EntityFrameworkCore.BeforeAccessFilterArgs.EntityType.get -> System.Type!
+RowAccess.EntityFrameworkCore.BeforeAccessFilterArgs.NavigatedFrom.get -> System.Type?
+RowAccess.EntityFrameworkCore.CompiledQueryBehavior
+RowAccess.EntityFrameworkCore.CompiledQueryBehavior.AllowUnfiltered = 2 -> RowAccess.EntityFrameworkCore.CompiledQueryBehavior
+RowAccess.EntityFrameworkCore.CompiledQueryBehavior.Filter = 1 -> RowAccess.EntityFrameworkCore.CompiledQueryBehavior
+RowAccess.EntityFrameworkCore.CompiledQueryBehavior.Throw = 0 -> RowAccess.EntityFrameworkCore.CompiledQueryBehavior
+RowAccess.EntityFrameworkCore.DeniedColumnException
+RowAccess.EntityFrameworkCore.DeniedColumnException.DeniedColumnException() -> void
+RowAccess.EntityFrameworkCore.DeniedColumnException.DeniedColumnException(string? message) -> void
+RowAccess.EntityFrameworkCore.DeniedColumnException.DeniedColumnException(string? message, System.Exception? innerException) -> void
+RowAccess.EntityFrameworkCore.EfAccessGrantAdmin
+RowAccess.EntityFrameworkCore.EfAccessGrantAdmin.EfAccessGrantAdmin(Microsoft.EntityFrameworkCore.DbContext! db, RowAccess.EntityFrameworkCore.AccessOptions? options = null) -> void
+RowAccess.EntityFrameworkCore.EfAccessGrantAdmin.GrantAsync(RowAccess.EntityFrameworkCore.AccessGrantKey key, RowAccess.EntityFrameworkCore.AccessRule! rule, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<RowAccess.EntityFrameworkCore.AccessGrant!>!
+RowAccess.EntityFrameworkCore.EfAccessGrantAdmin.ReplaceAsync(RowAccess.EntityFrameworkCore.AccessGrantKey key, System.Collections.Generic.IEnumerable<RowAccess.EntityFrameworkCore.AccessRule!>! rules, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<RowAccess.EntityFrameworkCore.AccessGrant!>!>!
+RowAccess.EntityFrameworkCore.EfAccessGrantAdmin.RevokeAllAsync(string! subjectKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+RowAccess.EntityFrameworkCore.EfAccessGrantAdmin.RevokeAsync(RowAccess.EntityFrameworkCore.AccessGrantKey key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+RowAccess.EntityFrameworkCore.EfAccessGrantAdmin.RevokeAsync(int grantId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+RowAccess.EntityFrameworkCore.EfAccessGrantStore
+RowAccess.EntityFrameworkCore.EfAccessGrantStore.EfAccessGrantStore(Microsoft.EntityFrameworkCore.DbContext! db) -> void
+RowAccess.EntityFrameworkCore.EfAccessGrantStore.LoadAsync(System.Collections.Generic.IReadOnlyList<string!>! subjectKeys, System.Collections.Generic.IReadOnlyList<string!>! contextKeys, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<RowAccess.EntityFrameworkCore.AccessGrant!>!>!
+RowAccess.EntityFrameworkCore.EmptyAccessContext
+RowAccess.EntityFrameworkCore.EmptyAccessContext.Bypass.get -> bool
+RowAccess.EntityFrameworkCore.EmptyAccessContext.ContextKey.get -> string?
+RowAccess.EntityFrameworkCore.EmptyAccessContext.Grants.get -> System.Collections.Generic.IReadOnlyList<RowAccess.EntityFrameworkCore.AccessGrant!>!
+RowAccess.EntityFrameworkCore.EmptyAccessContext.Subject.get -> RowAccess.EntityFrameworkCore.AccessSubject?
+RowAccess.EntityFrameworkCore.EntityAccessBuilder<T>
+RowAccess.EntityFrameworkCore.EntityAccessBuilder<T>.BindContext<TKey>(System.Linq.Expressions.Expression<System.Func<T!, TKey>!>! property) -> RowAccess.EntityFrameworkCore.EntityAccessBuilder<T!>!
+RowAccess.EntityFrameworkCore.EntityAccessBuilder<T>.Create(string! permission) -> RowAccess.EntityFrameworkCore.EntityAccessBuilder<T!>!
+RowAccess.EntityFrameworkCore.EntityAccessBuilder<T>.Delete(string! permission) -> RowAccess.EntityFrameworkCore.EntityAccessBuilder<T!>!
+RowAccess.EntityFrameworkCore.EntityAccessBuilder<T>.Disable(params RowAccess.EntityFrameworkCore.AccessAction[]! actions) -> RowAccess.EntityFrameworkCore.EntityAccessBuilder<T!>!
+RowAccess.EntityFrameworkCore.EntityAccessBuilder<T>.Named(string! name) -> RowAccess.EntityFrameworkCore.EntityAccessBuilder<T!>!
+RowAccess.EntityFrameworkCore.EntityAccessBuilder<T>.OnMissingIdentity(System.Func<RowAccess.EntityFrameworkCore.MissingIdentityContext!, RowAccess.EntityFrameworkCore.MissingDecision!>! handler) -> RowAccess.EntityFrameworkCore.EntityAccessBuilder<T!>!
+RowAccess.EntityFrameworkCore.EntityAccessBuilder<T>.OnWriteDenied(System.Func<RowAccess.EntityFrameworkCore.WriteDeniedContext!, RowAccess.EntityFrameworkCore.WriteDeniedBehavior>! handler) -> RowAccess.EntityFrameworkCore.EntityAccessBuilder<T!>!
+RowAccess.EntityFrameworkCore.EntityAccessBuilder<T>.Path<TValue>(string! name, System.Linq.Expressions.Expression<System.Func<T!, TValue>!>! path) -> RowAccess.EntityFrameworkCore.EntityAccessBuilder<T!>!
+RowAccess.EntityFrameworkCore.EntityAccessBuilder<T>.Permission(string! permission) -> RowAccess.EntityFrameworkCore.EntityAccessBuilder<T!>!
+RowAccess.EntityFrameworkCore.EntityAccessBuilder<T>.Read(string! permission) -> RowAccess.EntityFrameworkCore.EntityAccessBuilder<T!>!
+RowAccess.EntityFrameworkCore.EntityAccessBuilder<T>.ReadOnly() -> RowAccess.EntityFrameworkCore.EntityAccessBuilder<T!>!
+RowAccess.EntityFrameworkCore.EntityAccessBuilder<T>.Scope<TValue>(string! scope, System.Linq.Expressions.Expression<System.Func<T!, TValue>!>! path) -> RowAccess.EntityFrameworkCore.EntityAccessBuilder<T!>!
+RowAccess.EntityFrameworkCore.EntityAccessBuilder<T>.Update(string! permission) -> RowAccess.EntityFrameworkCore.EntityAccessBuilder<T!>!
+RowAccess.EntityFrameworkCore.EntityAccessBuilder<T>.WithoutContext() -> RowAccess.EntityFrameworkCore.EntityAccessBuilder<T!>!
+RowAccess.EntityFrameworkCore.EntityAccessConfig
+RowAccess.EntityFrameworkCore.EntityAccessConfig.ContextProperty.get -> string?
+RowAccess.EntityFrameworkCore.EntityAccessConfig.ContextProperty.set -> void
+RowAccess.EntityFrameworkCore.EntityAccessConfig.DisabledActions.get -> System.Collections.Generic.HashSet<RowAccess.EntityFrameworkCore.AccessAction>!
+RowAccess.EntityFrameworkCore.EntityAccessConfig.EffectivePermissions.get -> System.Collections.Generic.IReadOnlyDictionary<RowAccess.EntityFrameworkCore.AccessAction, string!>!
+RowAccess.EntityFrameworkCore.EntityAccessConfig.EntityAccessConfig() -> void
+RowAccess.EntityFrameworkCore.EntityAccessConfig.EntityType.get -> System.Type!
+RowAccess.EntityFrameworkCore.EntityAccessConfig.EntityType.init -> void
+RowAccess.EntityFrameworkCore.EntityAccessConfig.FieldPaths.get -> System.Collections.Generic.Dictionary<string!, System.Linq.Expressions.LambdaExpression!>!
+RowAccess.EntityFrameworkCore.EntityAccessConfig.FieldType(string? name) -> System.Type?
+RowAccess.EntityFrameworkCore.EntityAccessConfig.MissingHandler.get -> System.Func<RowAccess.EntityFrameworkCore.MissingIdentityContext!, RowAccess.EntityFrameworkCore.MissingDecision!>?
+RowAccess.EntityFrameworkCore.EntityAccessConfig.MissingHandler.set -> void
+RowAccess.EntityFrameworkCore.EntityAccessConfig.Name.get -> string!
+RowAccess.EntityFrameworkCore.EntityAccessConfig.Name.set -> void
+RowAccess.EntityFrameworkCore.EntityAccessConfig.OnWriteDenied.get -> System.Func<RowAccess.EntityFrameworkCore.WriteDeniedContext!, RowAccess.EntityFrameworkCore.WriteDeniedBehavior>?
+RowAccess.EntityFrameworkCore.EntityAccessConfig.OnWriteDenied.set -> void
+RowAccess.EntityFrameworkCore.EntityAccessConfig.PermissionFor(RowAccess.EntityFrameworkCore.AccessAction action) -> string?
+RowAccess.EntityFrameworkCore.EntityAccessConfig.Permissions.get -> System.Collections.Generic.Dictionary<RowAccess.EntityFrameworkCore.AccessAction, string!>!
+RowAccess.EntityFrameworkCore.EntityAccessConfig.ScopePaths.get -> System.Collections.Generic.Dictionary<string!, System.Linq.Expressions.LambdaExpression!>!
+RowAccess.EntityFrameworkCore.EntityNameStyle
+RowAccess.EntityFrameworkCore.EntityNameStyle.CamelCase = 2 -> RowAccess.EntityFrameworkCore.EntityNameStyle
+RowAccess.EntityFrameworkCore.EntityNameStyle.KebabCase = 3 -> RowAccess.EntityFrameworkCore.EntityNameStyle
+RowAccess.EntityFrameworkCore.EntityNameStyle.LowerCase = 0 -> RowAccess.EntityFrameworkCore.EntityNameStyle
+RowAccess.EntityFrameworkCore.EntityNameStyle.SnakeCase = 4 -> RowAccess.EntityFrameworkCore.EntityNameStyle
+RowAccess.EntityFrameworkCore.EntityNameStyle.TypeName = 1 -> RowAccess.EntityFrameworkCore.EntityNameStyle
+RowAccess.EntityFrameworkCore.FieldCondition
+RowAccess.EntityFrameworkCore.FieldCondition.FieldCondition() -> void
+RowAccess.EntityFrameworkCore.FieldCondition.Op.get -> RowAccess.EntityFrameworkCore.FieldOperator
+RowAccess.EntityFrameworkCore.FieldCondition.Op.set -> void
+RowAccess.EntityFrameworkCore.FieldCondition.Property.get -> string!
+RowAccess.EntityFrameworkCore.FieldCondition.Property.set -> void
+RowAccess.EntityFrameworkCore.FieldCondition.Values.get -> System.Collections.Generic.List<System.Text.Json.JsonElement>!
+RowAccess.EntityFrameworkCore.FieldCondition.Values.set -> void
+RowAccess.EntityFrameworkCore.FieldOperator
+RowAccess.EntityFrameworkCore.FieldOperator.Between = 4 -> RowAccess.EntityFrameworkCore.FieldOperator
+RowAccess.EntityFrameworkCore.FieldOperator.Eq = 0 -> RowAccess.EntityFrameworkCore.FieldOperator
+RowAccess.EntityFrameworkCore.FieldOperator.Ge = 6 -> RowAccess.EntityFrameworkCore.FieldOperator
+RowAccess.EntityFrameworkCore.FieldOperator.Gt = 5 -> RowAccess.EntityFrameworkCore.FieldOperator
+RowAccess.EntityFrameworkCore.FieldOperator.In = 2 -> RowAccess.EntityFrameworkCore.FieldOperator
+RowAccess.EntityFrameworkCore.FieldOperator.IsNotNull = 10 -> RowAccess.EntityFrameworkCore.FieldOperator
+RowAccess.EntityFrameworkCore.FieldOperator.IsNull = 9 -> RowAccess.EntityFrameworkCore.FieldOperator
+RowAccess.EntityFrameworkCore.FieldOperator.Le = 8 -> RowAccess.EntityFrameworkCore.FieldOperator
+RowAccess.EntityFrameworkCore.FieldOperator.Lt = 7 -> RowAccess.EntityFrameworkCore.FieldOperator
+RowAccess.EntityFrameworkCore.FieldOperator.Ne = 1 -> RowAccess.EntityFrameworkCore.FieldOperator
+RowAccess.EntityFrameworkCore.FieldOperator.NotIn = 3 -> RowAccess.EntityFrameworkCore.FieldOperator
+RowAccess.EntityFrameworkCore.IAccessContext
+RowAccess.EntityFrameworkCore.IAccessContext.Bypass.get -> bool
+RowAccess.EntityFrameworkCore.IAccessContext.ContextKey.get -> string?
+RowAccess.EntityFrameworkCore.IAccessContext.ContextKeys.get -> System.Collections.Generic.IReadOnlyList<string!>!
+RowAccess.EntityFrameworkCore.IAccessContext.Grants.get -> System.Collections.Generic.IReadOnlyList<RowAccess.EntityFrameworkCore.AccessGrant!>!
+RowAccess.EntityFrameworkCore.IAccessContext.Subject.get -> RowAccess.EntityFrameworkCore.AccessSubject?
+RowAccess.EntityFrameworkCore.IAccessDbContext
+RowAccess.EntityFrameworkCore.IAccessDbContext.AccessContext.get -> RowAccess.EntityFrameworkCore.IAccessContext!
+RowAccess.EntityFrameworkCore.IAccessDbContext.AccessOptions.get -> RowAccess.EntityFrameworkCore.AccessOptions!
+RowAccess.EntityFrameworkCore.IAccessGrantAdmin
+RowAccess.EntityFrameworkCore.IAccessGrantAdmin.GrantAsync(RowAccess.EntityFrameworkCore.AccessGrantKey key, RowAccess.EntityFrameworkCore.AccessRule! rule, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<RowAccess.EntityFrameworkCore.AccessGrant!>!
+RowAccess.EntityFrameworkCore.IAccessGrantAdmin.ReplaceAsync(RowAccess.EntityFrameworkCore.AccessGrantKey key, System.Collections.Generic.IEnumerable<RowAccess.EntityFrameworkCore.AccessRule!>! rules, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<RowAccess.EntityFrameworkCore.AccessGrant!>!>!
+RowAccess.EntityFrameworkCore.IAccessGrantAdmin.RevokeAllAsync(string! subjectKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+RowAccess.EntityFrameworkCore.IAccessGrantAdmin.RevokeAsync(RowAccess.EntityFrameworkCore.AccessGrantKey key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+RowAccess.EntityFrameworkCore.IAccessGrantAdmin.RevokeAsync(int grantId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+RowAccess.EntityFrameworkCore.IAccessGrantStore
+RowAccess.EntityFrameworkCore.IAccessGrantStore.LoadAsync(System.Collections.Generic.IReadOnlyList<string!>! subjectKeys, System.Collections.Generic.IReadOnlyList<string!>! contextKeys, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<RowAccess.EntityFrameworkCore.AccessGrant!>!>!
+RowAccess.EntityFrameworkCore.IEntityAccessConfiguration<T>
+RowAccess.EntityFrameworkCore.IEntityAccessConfiguration<T>.Configure(RowAccess.EntityFrameworkCore.EntityAccessBuilder<T!>! builder) -> void
+RowAccess.EntityFrameworkCore.IPoolableAccessDbContext
+RowAccess.EntityFrameworkCore.IPoolableAccessDbContext.SetAccessContext(RowAccess.EntityFrameworkCore.IAccessContext? access) -> void
+RowAccess.EntityFrameworkCore.InMemoryAccessGrantStore
+RowAccess.EntityFrameworkCore.InMemoryAccessGrantStore.InMemoryAccessGrantStore(System.Collections.Generic.IEnumerable<RowAccess.EntityFrameworkCore.AccessGrant!>! grants) -> void
+RowAccess.EntityFrameworkCore.InMemoryAccessGrantStore.LoadAsync(System.Collections.Generic.IReadOnlyList<string!>! subjectKeys, System.Collections.Generic.IReadOnlyList<string!>! contextKeys, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<RowAccess.EntityFrameworkCore.AccessGrant!>!>!
+RowAccess.EntityFrameworkCore.MissingDecision
+RowAccess.EntityFrameworkCore.MissingDecision.Kind.get -> RowAccess.EntityFrameworkCore.MissingDecisionKind
+RowAccess.EntityFrameworkCore.MissingDecision.Predicate.get -> System.Linq.Expressions.LambdaExpression?
+RowAccess.EntityFrameworkCore.MissingDecisionKind
+RowAccess.EntityFrameworkCore.MissingDecisionKind.Allow = 2 -> RowAccess.EntityFrameworkCore.MissingDecisionKind
+RowAccess.EntityFrameworkCore.MissingDecisionKind.Deny = 0 -> RowAccess.EntityFrameworkCore.MissingDecisionKind
+RowAccess.EntityFrameworkCore.MissingDecisionKind.Filter = 3 -> RowAccess.EntityFrameworkCore.MissingDecisionKind
+RowAccess.EntityFrameworkCore.MissingDecisionKind.Throw = 1 -> RowAccess.EntityFrameworkCore.MissingDecisionKind
+RowAccess.EntityFrameworkCore.MissingIdentityBehavior
+RowAccess.EntityFrameworkCore.MissingIdentityBehavior.Allow = 2 -> RowAccess.EntityFrameworkCore.MissingIdentityBehavior
+RowAccess.EntityFrameworkCore.MissingIdentityBehavior.Deny = 0 -> RowAccess.EntityFrameworkCore.MissingIdentityBehavior
+RowAccess.EntityFrameworkCore.MissingIdentityBehavior.Throw = 1 -> RowAccess.EntityFrameworkCore.MissingIdentityBehavior
+RowAccess.EntityFrameworkCore.MissingIdentityContext
+RowAccess.EntityFrameworkCore.MissingIdentityContext.<Clone>$() -> RowAccess.EntityFrameworkCore.MissingIdentityContext!
+RowAccess.EntityFrameworkCore.MissingIdentityContext.Access.get -> RowAccess.EntityFrameworkCore.IAccessContext!
+RowAccess.EntityFrameworkCore.MissingIdentityContext.Access.init -> void
+RowAccess.EntityFrameworkCore.MissingIdentityContext.Deconstruct(out System.Type! EntityType, out RowAccess.EntityFrameworkCore.MissingReason Reason, out RowAccess.EntityFrameworkCore.IAccessContext! Access) -> void
+RowAccess.EntityFrameworkCore.MissingIdentityContext.EntityType.get -> System.Type!
+RowAccess.EntityFrameworkCore.MissingIdentityContext.EntityType.init -> void
+RowAccess.EntityFrameworkCore.MissingIdentityContext.Equals(RowAccess.EntityFrameworkCore.MissingIdentityContext? other) -> bool
+RowAccess.EntityFrameworkCore.MissingIdentityContext.MissingIdentityContext(System.Type! EntityType, RowAccess.EntityFrameworkCore.MissingReason Reason, RowAccess.EntityFrameworkCore.IAccessContext! Access) -> void
+RowAccess.EntityFrameworkCore.MissingIdentityContext.Reason.get -> RowAccess.EntityFrameworkCore.MissingReason
+RowAccess.EntityFrameworkCore.MissingIdentityContext.Reason.init -> void
+RowAccess.EntityFrameworkCore.MissingReason
+RowAccess.EntityFrameworkCore.MissingReason.NoContext = 1 -> RowAccess.EntityFrameworkCore.MissingReason
+RowAccess.EntityFrameworkCore.MissingReason.NoSubject = 0 -> RowAccess.EntityFrameworkCore.MissingReason
+RowAccess.EntityFrameworkCore.RowAccessAttribute
+RowAccess.EntityFrameworkCore.RowAccessAttribute.Name.get -> string?
+RowAccess.EntityFrameworkCore.RowAccessAttribute.ReadOnly.get -> bool
+RowAccess.EntityFrameworkCore.RowAccessAttribute.ReadOnly.set -> void
+RowAccess.EntityFrameworkCore.RowAccessAttribute.RowAccessAttribute(string? name = null) -> void
+RowAccess.EntityFrameworkCore.RowAccessContextAttribute
+RowAccess.EntityFrameworkCore.RowAccessContextAttribute.RowAccessContextAttribute() -> void
+RowAccess.EntityFrameworkCore.RowAccessDiagnostics
+RowAccess.EntityFrameworkCore.RowAccessEventIds
+RowAccess.EntityFrameworkCore.RuleKind
+RowAccess.EntityFrameworkCore.RuleKind.All = 0 -> RowAccess.EntityFrameworkCore.RuleKind
+RowAccess.EntityFrameworkCore.RuleKind.Fields = 3 -> RowAccess.EntityFrameworkCore.RuleKind
+RowAccess.EntityFrameworkCore.RuleKind.Scope = 2 -> RowAccess.EntityFrameworkCore.RuleKind
+RowAccess.EntityFrameworkCore.RuleKind.Values = 1 -> RowAccess.EntityFrameworkCore.RuleKind
+RowAccess.EntityFrameworkCore.ScopeDefinition
+RowAccess.EntityFrameworkCore.ScopeDefinition.ContextProperty.get -> string?
+RowAccess.EntityFrameworkCore.ScopeDefinition.ContextProperty.init -> void
+RowAccess.EntityFrameworkCore.ScopeDefinition.ScopeDefinition() -> void
+RowAccess.EntityFrameworkCore.ScopeDefinition.SourceType.get -> System.Type!
+RowAccess.EntityFrameworkCore.ScopeDefinition.SourceType.init -> void
+RowAccess.EntityFrameworkCore.ScopeDefinition.SubjectProperty.get -> string!
+RowAccess.EntityFrameworkCore.ScopeDefinition.SubjectProperty.init -> void
+RowAccess.EntityFrameworkCore.ScopeDefinition.ValueProperty.get -> string!
+RowAccess.EntityFrameworkCore.ScopeDefinition.ValueProperty.init -> void
+RowAccess.EntityFrameworkCore.SubjectKind
+RowAccess.EntityFrameworkCore.SubjectKind.Machine = 1 -> RowAccess.EntityFrameworkCore.SubjectKind
+RowAccess.EntityFrameworkCore.SubjectKind.User = 0 -> RowAccess.EntityFrameworkCore.SubjectKind
+RowAccess.EntityFrameworkCore.UnguardedQueryException
+RowAccess.EntityFrameworkCore.UnguardedQueryException.UnguardedQueryException() -> void
+RowAccess.EntityFrameworkCore.UnguardedQueryException.UnguardedQueryException(string? message) -> void
+RowAccess.EntityFrameworkCore.UnguardedQueryException.UnguardedQueryException(string? message, System.Exception? innerException) -> void
+RowAccess.EntityFrameworkCore.WriteDeniedBehavior
+RowAccess.EntityFrameworkCore.WriteDeniedBehavior.Skip = 1 -> RowAccess.EntityFrameworkCore.WriteDeniedBehavior
+RowAccess.EntityFrameworkCore.WriteDeniedBehavior.Throw = 0 -> RowAccess.EntityFrameworkCore.WriteDeniedBehavior
+RowAccess.EntityFrameworkCore.WriteDeniedContext
+RowAccess.EntityFrameworkCore.WriteDeniedContext.<Clone>$() -> RowAccess.EntityFrameworkCore.WriteDeniedContext!
+RowAccess.EntityFrameworkCore.WriteDeniedContext.Access.get -> RowAccess.EntityFrameworkCore.IAccessContext!
+RowAccess.EntityFrameworkCore.WriteDeniedContext.Access.init -> void
+RowAccess.EntityFrameworkCore.WriteDeniedContext.Action.get -> RowAccess.EntityFrameworkCore.AccessAction
+RowAccess.EntityFrameworkCore.WriteDeniedContext.Action.init -> void
+RowAccess.EntityFrameworkCore.WriteDeniedContext.Deconstruct(out Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry! Entry, out RowAccess.EntityFrameworkCore.AccessAction Action, out string! Reason, out RowAccess.EntityFrameworkCore.IAccessContext! Access) -> void
+RowAccess.EntityFrameworkCore.WriteDeniedContext.Entry.get -> Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry!
+RowAccess.EntityFrameworkCore.WriteDeniedContext.Entry.init -> void
+RowAccess.EntityFrameworkCore.WriteDeniedContext.Equals(RowAccess.EntityFrameworkCore.WriteDeniedContext? other) -> bool
+RowAccess.EntityFrameworkCore.WriteDeniedContext.Reason.get -> string!
+RowAccess.EntityFrameworkCore.WriteDeniedContext.Reason.init -> void
+RowAccess.EntityFrameworkCore.WriteDeniedContext.WriteDeniedContext(Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry! Entry, RowAccess.EntityFrameworkCore.AccessAction Action, string! Reason, RowAccess.EntityFrameworkCore.IAccessContext! Access) -> void
+const RowAccess.EntityFrameworkCore.AccessDecisions.ActionDisabled = "ActionDisabled" -> string!
+const RowAccess.EntityFrameworkCore.AccessDecisions.Bypass = "Bypass" -> string!
+const RowAccess.EntityFrameworkCore.AccessDecisions.CompiledUnfiltered = "CompiledUnfiltered" -> string!
+const RowAccess.EntityFrameworkCore.AccessDecisions.EventBypass = "EventBypass" -> string!
+const RowAccess.EntityFrameworkCore.AccessDecisions.Ignored = "Ignored" -> string!
+const RowAccess.EntityFrameworkCore.AccessDecisions.MissingAllow = "MissingAllow" -> string!
+const RowAccess.EntityFrameworkCore.AccessDecisions.MissingDeny = "MissingDeny" -> string!
+const RowAccess.EntityFrameworkCore.AccessDecisions.MissingFilter = "MissingFilter" -> string!
+const RowAccess.EntityFrameworkCore.AccessDecisions.NoGrants = "NoGrants" -> string!
+const RowAccess.EntityFrameworkCore.AccessDecisions.Rules = "Rules" -> string!
+const RowAccess.EntityFrameworkCore.RowAccessDiagnostics.ActivitySourceName = "RowAccess.EntityFrameworkCore" -> string!
+const RowAccess.EntityFrameworkCore.RowAccessDiagnostics.LoggerCategory = "RowAccess.EntityFrameworkCore" -> string!
+const RowAccess.EntityFrameworkCore.RowAccessDiagnostics.MeterName = "RowAccess.EntityFrameworkCore" -> string!
+const RowAccess.EntityFrameworkCore.RowAccessEventIds.ContextWithoutGrants = 3003 -> int
+const RowAccess.EntityFrameworkCore.RowAccessEventIds.FilterBuilt = 1001 -> int
+const RowAccess.EntityFrameworkCore.RowAccessEventIds.GrantsLoaded = 3001 -> int
+const RowAccess.EntityFrameworkCore.RowAccessEventIds.InvalidContextKey = 3002 -> int
+const RowAccess.EntityFrameworkCore.RowAccessEventIds.NavigationFilterBuilt = 1002 -> int
+const RowAccess.EntityFrameworkCore.RowAccessEventIds.QueryRejected = 1003 -> int
+const RowAccess.EntityFrameworkCore.RowAccessEventIds.WriteDenied = 2002 -> int
+const RowAccess.EntityFrameworkCore.RowAccessEventIds.WritesValidated = 2001 -> int
+override RowAccess.EntityFrameworkCore.AccessGrantKey.GetHashCode() -> int
+override RowAccess.EntityFrameworkCore.AccessSaveChangesInterceptor.SavingChanges(Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData! eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result) -> Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>
+override RowAccess.EntityFrameworkCore.AccessSaveChangesInterceptor.SavingChangesAsync(Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData! eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>>
+override RowAccess.EntityFrameworkCore.AccessSubject.Equals(object? obj) -> bool
+override RowAccess.EntityFrameworkCore.AccessSubject.GetHashCode() -> int
+override RowAccess.EntityFrameworkCore.AccessSubject.ToString() -> string!
+override RowAccess.EntityFrameworkCore.MissingIdentityContext.Equals(object? obj) -> bool
+override RowAccess.EntityFrameworkCore.MissingIdentityContext.GetHashCode() -> int
+override RowAccess.EntityFrameworkCore.MissingIdentityContext.ToString() -> string!
+override RowAccess.EntityFrameworkCore.WriteDeniedContext.Equals(object? obj) -> bool
+override RowAccess.EntityFrameworkCore.WriteDeniedContext.GetHashCode() -> int
+override RowAccess.EntityFrameworkCore.WriteDeniedContext.ToString() -> string!
+static RowAccess.EntityFrameworkCore.AccessDbContextExtensions.GetAccessOptions(this Microsoft.EntityFrameworkCore.DbContext! db) -> RowAccess.EntityFrameworkCore.AccessOptions!
+static RowAccess.EntityFrameworkCore.AccessDbContextOptionsExtensions.UseRowAccess(this Microsoft.EntityFrameworkCore.DbContextOptionsBuilder! builder, RowAccess.EntityFrameworkCore.AccessOptions! options) -> Microsoft.EntityFrameworkCore.DbContextOptionsBuilder!
+static RowAccess.EntityFrameworkCore.AccessDbContextOptionsExtensions.UseRowAccess(this Microsoft.EntityFrameworkCore.DbContextOptionsBuilder! builder, RowAccess.EntityFrameworkCore.AccessQueryInterceptor! queryInterceptor, RowAccess.EntityFrameworkCore.AccessSaveChangesInterceptor! saveChangesInterceptor) -> Microsoft.EntityFrameworkCore.DbContextOptionsBuilder!
+static RowAccess.EntityFrameworkCore.AccessDbContextOptionsExtensions.UseRowAccess<TContext>(this Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<TContext!>! builder, RowAccess.EntityFrameworkCore.AccessOptions! options) -> Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<TContext!>!
+static RowAccess.EntityFrameworkCore.AccessGrant.Create(string! subjectKey, string? contextKey, string! permission, string! entity, RowAccess.EntityFrameworkCore.AccessRule! rule) -> RowAccess.EntityFrameworkCore.AccessGrant!
+static RowAccess.EntityFrameworkCore.AccessGrantKey.operator !=(RowAccess.EntityFrameworkCore.AccessGrantKey left, RowAccess.EntityFrameworkCore.AccessGrantKey right) -> bool
+static RowAccess.EntityFrameworkCore.AccessGrantKey.operator ==(RowAccess.EntityFrameworkCore.AccessGrantKey left, RowAccess.EntityFrameworkCore.AccessGrantKey right) -> bool
+static RowAccess.EntityFrameworkCore.AccessGrantValidator.EnsureValid(RowAccess.EntityFrameworkCore.AccessOptions! options, RowAccess.EntityFrameworkCore.AccessGrantKey key, RowAccess.EntityFrameworkCore.AccessRule! rule, Microsoft.EntityFrameworkCore.Metadata.IModel? model = null) -> void
+static RowAccess.EntityFrameworkCore.AccessGrantValidator.Validate(RowAccess.EntityFrameworkCore.AccessOptions! options, RowAccess.EntityFrameworkCore.AccessGrantKey key, RowAccess.EntityFrameworkCore.AccessRule! rule, Microsoft.EntityFrameworkCore.Metadata.IModel? model = null) -> System.Collections.Generic.IReadOnlyList<string!>!
+static RowAccess.EntityFrameworkCore.AccessModelBuilderExtensions.ApplyRowAccess(this Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! table = "AccessGrants") -> Microsoft.EntityFrameworkCore.ModelBuilder!
+static RowAccess.EntityFrameworkCore.AccessQueryableExtensions.ApplyAccessFilter<T>(this Microsoft.EntityFrameworkCore.DbSet<T!>! set) -> System.Linq.IQueryable<T!>!
+static RowAccess.EntityFrameworkCore.AccessQueryableExtensions.ApplyAccessFilter<T>(this Microsoft.EntityFrameworkCore.DbSet<T!>! set, RowAccess.EntityFrameworkCore.AccessAction action) -> System.Linq.IQueryable<T!>!
+static RowAccess.EntityFrameworkCore.AccessQueryableExtensions.ApplyAccessFilter<T>(this System.Linq.IQueryable<T!>! query, Microsoft.EntityFrameworkCore.DbContext! db, RowAccess.EntityFrameworkCore.IAccessContext! access, RowAccess.EntityFrameworkCore.AccessOptions! options) -> System.Linq.IQueryable<T!>!
+static RowAccess.EntityFrameworkCore.AccessQueryableExtensions.IgnoreAccessFilter<T>(this Microsoft.EntityFrameworkCore.DbSet<T!>! set) -> System.Linq.IQueryable<T!>!
+static RowAccess.EntityFrameworkCore.AccessRule.All(params string![]! denied) -> RowAccess.EntityFrameworkCore.AccessRule!
+static RowAccess.EntityFrameworkCore.AccessRule.ForFields(params RowAccess.EntityFrameworkCore.FieldCondition![]! conditions) -> RowAccess.EntityFrameworkCore.AccessRule!
+static RowAccess.EntityFrameworkCore.AccessRule.ForScope(string! scope, params string![]! denied) -> RowAccess.EntityFrameworkCore.AccessRule!
+static RowAccess.EntityFrameworkCore.AccessRule.ForValues<T>(string! property, System.Collections.Generic.IEnumerable<T>! values, params string![]! denied) -> RowAccess.EntityFrameworkCore.AccessRule!
+static RowAccess.EntityFrameworkCore.AccessRule.Parse(string! json) -> RowAccess.EntityFrameworkCore.AccessRule!
+static RowAccess.EntityFrameworkCore.AccessSubject.operator !=(RowAccess.EntityFrameworkCore.AccessSubject? left, RowAccess.EntityFrameworkCore.AccessSubject? right) -> bool
+static RowAccess.EntityFrameworkCore.AccessSubject.operator ==(RowAccess.EntityFrameworkCore.AccessSubject? left, RowAccess.EntityFrameworkCore.AccessSubject? right) -> bool
+static RowAccess.EntityFrameworkCore.EmptyAccessContext.Instance.get -> RowAccess.EntityFrameworkCore.EmptyAccessContext!
+static RowAccess.EntityFrameworkCore.EntityAccessConfig.DefaultPermission(string! entityName, RowAccess.EntityFrameworkCore.AccessAction action) -> string!
+static RowAccess.EntityFrameworkCore.FieldCondition.Of<T>(string! property, RowAccess.EntityFrameworkCore.FieldOperator op, params T[]! values) -> RowAccess.EntityFrameworkCore.FieldCondition!
+static RowAccess.EntityFrameworkCore.MissingDecision.Allow.get -> RowAccess.EntityFrameworkCore.MissingDecision!
+static RowAccess.EntityFrameworkCore.MissingDecision.Deny.get -> RowAccess.EntityFrameworkCore.MissingDecision!
+static RowAccess.EntityFrameworkCore.MissingDecision.Filter<T>(System.Linq.Expressions.Expression<System.Func<T, bool>!>! predicate) -> RowAccess.EntityFrameworkCore.MissingDecision!
+static RowAccess.EntityFrameworkCore.MissingDecision.Throw.get -> RowAccess.EntityFrameworkCore.MissingDecision!
+static RowAccess.EntityFrameworkCore.MissingIdentityContext.operator !=(RowAccess.EntityFrameworkCore.MissingIdentityContext? left, RowAccess.EntityFrameworkCore.MissingIdentityContext? right) -> bool
+static RowAccess.EntityFrameworkCore.MissingIdentityContext.operator ==(RowAccess.EntityFrameworkCore.MissingIdentityContext? left, RowAccess.EntityFrameworkCore.MissingIdentityContext? right) -> bool
+static RowAccess.EntityFrameworkCore.WriteDeniedContext.operator !=(RowAccess.EntityFrameworkCore.WriteDeniedContext? left, RowAccess.EntityFrameworkCore.WriteDeniedContext? right) -> bool
+static RowAccess.EntityFrameworkCore.WriteDeniedContext.operator ==(RowAccess.EntityFrameworkCore.WriteDeniedContext? left, RowAccess.EntityFrameworkCore.WriteDeniedContext? right) -> bool
+~override RowAccess.EntityFrameworkCore.AccessGrantKey.Equals(object obj) -> bool
+~override RowAccess.EntityFrameworkCore.AccessGrantKey.ToString() -> string

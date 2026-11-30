@@ -28,7 +28,7 @@ namespace RowAccess.EntityFrameworkCore;
 /// </para>
 /// </remarks>
 #pragma warning disable EF1001 // EntityQueryProvider and IQueryCompiler are internal EF Core APIs.
-public sealed class AccessQueryProvider : EntityQueryProvider
+internal sealed class AccessQueryProvider : EntityQueryProvider
 {
     private static readonly MethodInfo ApplyMethod = typeof(AccessQueryProvider)
         .GetMethod(nameof(ApplyTyped), BindingFlags.NonPublic | BindingFlags.Static)!;

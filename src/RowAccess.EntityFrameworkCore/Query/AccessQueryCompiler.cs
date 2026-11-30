@@ -20,7 +20,7 @@ namespace RowAccess.EntityFrameworkCore;
 /// are compiled by EF Core as usual.
 /// </remarks>
 #pragma warning disable EF1001 // QueryCompiler is an internal EF Core API.
-public sealed class AccessQueryCompiler : QueryCompiler
+internal sealed class AccessQueryCompiler : QueryCompiler
 {
     [ThreadStatic]
     private static bool s_compilingUnfiltered;

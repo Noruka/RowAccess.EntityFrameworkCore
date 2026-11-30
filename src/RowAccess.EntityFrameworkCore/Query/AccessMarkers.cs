@@ -13,7 +13,7 @@ namespace RowAccess.EntityFrameworkCore;
 /// registered, EF Core cannot translate the markers and the query fails, so access is never silently skipped.
 /// </remarks>
 [EditorBrowsable(EditorBrowsableState.Never)]
-public static class AccessMarkers
+internal static class AccessMarkers
 {
     private const string MissingInterceptor = "RowAccess: AccessQueryInterceptor is not registered on the DbContext.";
 

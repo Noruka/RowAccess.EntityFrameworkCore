@@ -11,7 +11,7 @@
     <PackageIcon>icon.png</PackageIcon>
     <PackageTags>efcore;entityframeworkcore;row-level-security;access-control;authorization;multitenancy</PackageTags>
     <VersionPrefix>10.0.0</VersionPrefix>
-    <VersionSuffix>preview.2</VersionSuffix>
+    <VersionSuffix>rc.1</VersionSuffix>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(IsPackable)' != 'false'">
