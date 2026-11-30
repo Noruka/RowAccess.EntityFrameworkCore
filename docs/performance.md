@@ -6,9 +6,9 @@ This page reports what RowAccess costs compared with plain EF Core, measured wit
 
 - **Reads cost about the same as a hand-written filter.** On SQL Server and PostgreSQL, a query filtered by RowAccess takes 0 to 20% more than the same filter written by hand (about 0.05 to 0.2 ms per query), in both the explicit (`ApplyAccessFilter()`) and the automatic mode. Building the filter itself takes about 15 µs.
 - **Compiled queries are shared.** Different subjects whose rules have the same shape use one compiled query; values travel as SQL parameters. Each new rule shape is compiled once, and costs 0.2 to 1.5 ms more than compiling the hand-written query.
-- **Many grants per subject are the main read bottleneck.** Every grant becomes one `OR` branch: 100 `Values` grants made a query 2 to 8 times slower than one grant with the same 100 values. Prefer one grant with many values; merging them automatically is proposed below.
+- **Many grants per subject cost little.** `Values` grants on the same property are merged into one `IN`, so 100 grants cost 8 to 29% more than a hand-written `IN`, instead of 2 to 8 times more before the merge.
 - **Load grants through the cache.** Reading the grants of a subject from the table costs 1 to 2 ms per request on a server database; the HybridCache of `CacheGrants()` brings it down to 0.05 to 0.3 ms.
-- **Writes have a real cost.** `SaveChanges` validates stored rows with one batched query and the new values in memory. With `Values` rules that adds about 1 to 4 ms per `SaveChanges` of 100 rows. Rules that need the database for the new values, such as scopes, still run one query per row (about 1 ms per row on a server database); batching them is proposed below.
+- **Writes have a moderate cost.** `SaveChanges` validates stored rows with one batched query and the new values in memory. Rules that need the database for the new values, such as scopes, run one query per distinct value instead of one per row. A `SaveChanges` of 100 rows costs 1 to 6 ms more than plain EF Core on a server database.
 - **Telemetry is close to free.** Without listeners, the new logs, metrics and traces add about 1 µs to the 15 µs it takes to build a filter, within the noise of the measurement. With listeners that record everything, about 3 to 4 µs.
 
 ## Environment
@@ -69,17 +69,17 @@ The number of compiled queries depends on the number of rule shapes, not on the 
 
 ### Number of grants
 
-N grants with one owner each, against one grant with N owners and the hand-written `IN`:
+N grants with one owner each, against one grant with N owners and the hand-written `IN`. Within a context, `Values` rules on the same property are merged into one `IN` with the union of their values, so the SQL and the compiled query do not depend on how many grants a subject has.
 
-| Grants | Provider | Hand-written | 1 grant, N values | N grants |
-|---:|---|---:|---:|---:|
-| 10 | PostgreSQL | 0.93 ms | 1.10 ms (+19%) | 1.43 ms (+56%) |
-| 10 | SQL Server | 1.67 ms | 1.74 ms (+4%) | 1.98 ms (+19%) |
-| 100 | PostgreSQL | 1.49 ms | 1.69 ms (+15%) | 11.69 ms (+695%) |
-| 100 | SQL Server | 5.65 ms | 5.39 ms (-4%) | 10.79 ms (+91%) |
-| 100 | SQLite | 1.26 ms | 1.26 ms (+2%) | 2.92 ms (+136%) |
+| Grants | Provider | Hand-written | 1 grant, N values | N grants, before the merge | N grants |
+|---:|---|---:|---:|---:|---:|
+| 10 | PostgreSQL | 1.04 ms | 1.32 ms (+28%) | 1.43 ms | 1.33 ms (+28%) |
+| 10 | SQL Server | 1.65 ms | 1.79 ms (+8%) | 1.98 ms | 2.01 ms (+22%) |
+| 100 | PostgreSQL | 1.68 ms | 1.72 ms (+3%) | 11.69 ms | 2.16 ms (+29%) |
+| 100 | SQL Server | 4.77 ms | 4.94 ms (+4%) | 10.79 ms | 5.14 ms (+8%) |
+| 100 | SQLite | 1.22 ms | 1.21 ms (+1%) | 2.92 ms | 1.45 ms (+20%) |
 
-With 100 grants the SQL has 100 `OR` branches with their own parameters, allocations grow to about 1 MB per query, and each distinct grant count is a distinct compiled query.
+The remaining difference between N grants and one grant is reading and merging N rules for every query. Grants are indexed by entity and permission once per `AccessContext`, so grants of other entities are never scanned.
 
 ## Loading grants
 
@@ -98,18 +98,21 @@ The cached cost grows with the number of grants because HybridCache deserializes
 
 `SaveChanges` of N attached rows (update) or new rows (insert, in a transaction that is rolled back). The values rule is an `IN` on the group; the scope rule is the group membership.
 
-| Operation | Provider | EF Core | RowAccess values | RowAccess scope |
-|---|---|---:|---:|---:|
-| Update 1 row | PostgreSQL | 1.42 ms | 2.38 ms | 3.84 ms |
-| Update 1 row | SQL Server | 2.56 ms | 3.88 ms | 4.83 ms |
-| Update 100 rows | PostgreSQL | 5.46 ms | 7.57 ms | 85.2 ms |
-| Update 100 rows | SQL Server | 8.61 ms | 12.39 ms | 123.9 ms |
-| Insert 100 rows | PostgreSQL | 5.35 ms | 5.84 ms | 62.2 ms |
-| Insert 100 rows | SQL Server | 11.01 ms | 12.07 ms | 114.2 ms |
+| Operation | Provider | EF Core | RowAccess values | RowAccess scope | Scope, one query per row (before) |
+|---|---|---:|---:|---:|---:|
+| Update 1 row | PostgreSQL | 1.28 ms | 2.46 ms | 3.88 ms | 3.84 ms |
+| Update 1 row | SQL Server | 2.27 ms | 3.56 ms | 5.64 ms | 4.83 ms |
+| Update 100 rows | PostgreSQL | 5.30 ms | 7.45 ms | 9.25 ms | 85.2 ms |
+| Update 100 rows | SQL Server | 9.40 ms | 12.16 ms | 15.77 ms | 123.9 ms |
+| Insert 100 rows | PostgreSQL | 5.30 ms | 6.01 ms | 7.49 ms | 62.2 ms |
+| Insert 100 rows | SQL Server | 10.70 ms | 13.26 ms | 13.75 ms | 114.2 ms |
 
-An update needs one extra round trip for the stored rows (batched, 500 keys per query). A values rule is then checked in memory. A scope rule, or a rule that reads a navigation, needs the database for the new values, and that is still one query per row.
+An update needs one extra round trip for the stored rows (batched, 500 keys per query). A values rule is then checked in memory. A scope rule, or a rule that reads a navigation, needs the database for the new values:
 
-This run also found and fixed a bottleneck: the new values were checked by compiling an expression for every row. Interpreting it instead (`Compile(preferInterpretation: true)`) changed an update of 100 rows with a values rule from 40.5 to 7.6 ms on PostgreSQL, from 50.0 to 12.4 ms on SQL Server and from 30.9 to 3.0 ms on SQLite.
+- A navigation (`v.Employee.DepartmentId`) is read once per distinct foreign key.
+- A scope check `Any(s => ... && s.Value == v)` that only differs in `v` runs as one query per 500 distinct values: `Where(s => ... && values.Contains(s.Value)).Select(s => s.Value).Distinct()`. Only key-like types (integers, enums, `Guid`, `bool`) are batched, because the database compares strings, decimals and dates by its own rules (collation, precision) and the result must be the same as the query of one row. Other subqueries run once per distinct query.
+
+Two bottlenecks were found and fixed with these benchmarks. The new values were checked by compiling an expression for every row; interpreting it instead (`Compile(preferInterpretation: true)`) changed an update of 100 rows with a values rule from 40.5 to 7.6 ms on PostgreSQL and from 50.0 to 12.4 ms on SQL Server. And the scope checks ran one query per row; batching them changed an update of 100 rows with a scope rule from 85.2 to 9.2 ms on PostgreSQL and from 123.9 to 15.8 ms on SQL Server.
 
 ## Diagnostics
 
@@ -123,12 +126,11 @@ Building the access filter of a query on a DbContext that already exists, withou
 
 The difference without listeners is about one standard deviation; most of it is resolving the logger from the DbContext.
 
-## Proposed improvements
+## Recommendations
 
-1. **Merge `Values` rules on the same property.** Within a context, combine every `Values` rule on the same property into one `IN` with the union of their values. N grants would then cost the same as one grant with N values, the SQL would have one parameter list instead of N branches, and the number of compiled shapes would no longer depend on how many grants a subject has. Denied columns are already merged as a union, so the result is the same.
-2. **Batch the database checks of new values in `SaveChanges`.** Scopes and navigations are evaluated with one query per row. They could be evaluated with one query per entity type and action, as the stored rows already are, by sending the candidate values (`IN` over the scope values or the foreign keys) and checking the answers in memory.
-3. **Cache grants in production.** Use `CacheGrants(...)`; with a partition when databases are per tenant.
-4. **Prefer few grants with many values** until the first proposal is in place.
+1. **Cache grants in production** with `CacheGrants(...)`, with a partition when databases are per tenant.
+2. **Keep rule shapes few.** The number of compiled queries grows with the combinations of rule kinds and properties a subject can have, not with the number of subjects or values.
+3. **Prefer key-like scope values** (integers, `Guid`) when large `SaveChanges` are common: their checks are batched.
 
 ## Running the benchmarks
 

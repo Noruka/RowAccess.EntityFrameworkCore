@@ -193,6 +193,20 @@ public sealed class AccessSaveChangesInterceptor : SaveChangesInterceptor
             }
         }
 
+        // New values, per entity type and action. Rows whose stored version already failed are not evaluated.
+        var currentOk = new Dictionary<EntityEntry, bool>(ReferenceEqualityComparer.Instance);
+        foreach (var group in checks.Where(c => c.Current && predicates[(c.Entry.Metadata.ClrType, c.Action)].Predicate is not null
+                                                && (!c.Stored || storedOk.Contains(c.Entry)))
+                                    .GroupBy(c => (c.Entry.Metadata.ClrType, c.Action)))
+        {
+            var entries = group.Select(c => c.Entry).ToList();
+            var matches = await RowEvaluator.MatchesManyAsync(db, entries, predicates[group.Key].Predicate!, isAsync, ct).ConfigureAwait(false);
+            for (var i = 0; i < entries.Count; i++)
+            {
+                currentOk[entries[i]] = matches[i];
+            }
+        }
+
         foreach (var c in checks)
         {
             var entry = c.Entry;
@@ -205,7 +219,7 @@ public sealed class AccessSaveChangesInterceptor : SaveChangesInterceptor
                 {
                     reason = $"the stored row does not satisfy the {c.Action} rule ({decision})";
                 }
-                else if (c.Current && !await RowEvaluator.MatchesAsync(db, entry, predicate, isAsync, ct).ConfigureAwait(false))
+                else if (c.Current && !currentOk[entry])
                 {
                     reason = entry.State == EntityState.Added
                         ? $"the new row does not satisfy the {c.Action} rule ({decision})"

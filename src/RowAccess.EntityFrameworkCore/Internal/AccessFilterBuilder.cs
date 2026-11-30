@@ -342,9 +342,12 @@ internal static class AccessFilterBuilder
         IReadOnlyList<string?> groups = access.ContextKeys.Count == 0 ? [null] : access.ContextKeys.Cast<string?>().ToList();
         var parts = new List<Expression?>();
         var deniedSets = new List<HashSet<string>>();
+
+        // The index only narrows the candidates; every grant is still checked below.
+        var candidates = access is AccessContext indexed ? indexed.GrantsFor(config.Name, permission) : access.Grants;
         foreach (var key in groups)
         {
-            var rules = access.Grants
+            var rules = candidates
                 .Where(g => g.Entity == config.Name && g.Permission == permission && (g.ContextKey is null || g.ContextKey == key))
                 .Select(g => g.GetRule())
                 .ToList();
@@ -356,7 +359,7 @@ internal static class AccessFilterBuilder
             deniedSets.AddRange(rules.Select(r => r.DeniedColumns.ToHashSet()));
             var rulesBody = rules.Any(r => r.Kind == RuleKind.All)
                 ? null
-                : rules.Select(r => RulePredicate(entityType, r, x, config, db, access, options, key)).Aggregate(Expression.OrElse);
+                : MergeValues(rules).Select(r => RulePredicate(entityType, r, x, config, db, access, options, key)).Aggregate(Expression.OrElse);
             var context = config.ContextProperty is null || key is null ? null : ContextPredicate(x, config.ContextProperty, key);
             parts.Add(And(context, rulesBody));
         }
@@ -399,6 +402,32 @@ internal static class AccessFilterBuilder
         {
             RowAccessLog.NavigationFilterBuilt(logger, entity, action, navigatedFrom.Name, decision, deniedColumns);
         }
+    }
+
+    /// <summary>
+    /// Combines the <see cref="RuleKind.Values"/> rules on the same property into one rule with the union of their values,
+    /// so that N grants produce one IN instead of N OR branches, and the query shape does not depend on how many grants a
+    /// subject has. Other rules are kept as they are, after the merged ones.
+    /// </summary>
+    private static IEnumerable<AccessRule> MergeValues(List<AccessRule> rules)
+    {
+        if (rules.Count(r => r.Kind == RuleKind.Values) < 2)
+        {
+            return rules;
+        }
+
+        var merged = rules
+            .Where(r => r.Kind == RuleKind.Values)
+            .GroupBy(r => r.Property, StringComparer.Ordinal)
+            .Select(g => g.Count() == 1
+                ? g.First()
+                : new AccessRule
+                {
+                    Kind = RuleKind.Values,
+                    Property = g.Key,
+                    Values = g.SelectMany(r => r.Values ?? []).DistinctBy(v => v.GetRawText(), StringComparer.Ordinal).ToList(),
+                });
+        return merged.Concat(rules.Where(r => r.Kind != RuleKind.Values)).ToList();
     }
 
     private static MissingDecision FromBehavior(MissingIdentityBehavior behavior) => behavior switch
