@@ -4,7 +4,7 @@ using System.Reflection;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 
-namespace RowAccess;
+namespace RowAccess.EntityFrameworkCore;
 
 internal sealed class Box<T>(T value)
 {

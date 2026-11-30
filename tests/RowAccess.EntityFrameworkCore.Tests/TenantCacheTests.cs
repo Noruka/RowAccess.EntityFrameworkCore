@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
-using RowAccess;
-using RowAccess.AspNetCore;
+using RowAccess.EntityFrameworkCore;
+using RowAccess.EntityFrameworkCore.AspNetCore;
 
 namespace RowAccess.EntityFrameworkCore.Tests;
 

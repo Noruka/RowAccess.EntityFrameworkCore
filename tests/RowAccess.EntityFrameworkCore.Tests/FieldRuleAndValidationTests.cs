@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Json.Schema;
 using Microsoft.EntityFrameworkCore;
-using RowAccess;
+using RowAccess.EntityFrameworkCore;
 
 namespace RowAccess.EntityFrameworkCore.Tests;
 

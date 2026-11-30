@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Query;
 
-namespace RowAccess;
+namespace RowAccess.EntityFrameworkCore;
 
 /// <summary>
 /// Valida las escrituras de entidades protegidas antes de guardar:

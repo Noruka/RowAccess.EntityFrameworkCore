@@ -1,4 +1,4 @@
-namespace RowAccess;
+namespace RowAccess.EntityFrameworkCore;
 
 public enum SubjectKind { User, Machine }
 

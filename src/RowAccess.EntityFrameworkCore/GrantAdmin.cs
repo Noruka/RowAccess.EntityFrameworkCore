@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 
-namespace RowAccess;
+namespace RowAccess.EntityFrameworkCore;
 
 /// <summary>Identifica un conjunto de asignaciones: sujeto + contexto + permiso + entidad. ContextKey null = "cualquier contexto".</summary>
 public readonly record struct AccessGrantKey(string SubjectKey, string? ContextKey, string Permission, string Entity);

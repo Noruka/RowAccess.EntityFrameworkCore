@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 
-namespace RowAccess;
+namespace RowAccess.EntityFrameworkCore;
 
 public static class AccessQueryableExtensions
 {

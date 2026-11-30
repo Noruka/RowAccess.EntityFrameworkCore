@@ -7,8 +7,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using RowAccess;
-using RowAccess.AspNetCore;
+using RowAccess.EntityFrameworkCore;
+using RowAccess.EntityFrameworkCore.AspNetCore;
 
 namespace RowAccess.EntityFrameworkCore.Tests;
 

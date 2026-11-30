@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Query;
 
-namespace RowAccess;
+namespace RowAccess.EntityFrameworkCore;
 
 /// <summary>
 /// Hace cumplir en el árbol LINQ lo que ApplyAccessFilter anuncia con Guard():

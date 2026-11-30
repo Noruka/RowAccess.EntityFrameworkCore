@@ -2,7 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 
-namespace RowAccess;
+namespace RowAccess.EntityFrameworkCore;
 
 public enum RuleKind { All, Values, Scope, Fields }
 

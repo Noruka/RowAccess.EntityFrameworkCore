@@ -2,7 +2,7 @@ using System.Reflection;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore.Metadata;
 
-namespace RowAccess;
+namespace RowAccess.EntityFrameworkCore;
 
 public sealed class AccessRuleValidationException(IReadOnlyList<string> errors)
     : AccessControlException("Grant no válido: " + string.Join(" · ", errors))

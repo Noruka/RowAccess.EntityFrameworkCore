@@ -3,7 +3,7 @@ using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Running;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using RowAccess;
+using RowAccess.EntityFrameworkCore;
 
 // dotnet run -c Release -- cache          → informe de compilaciones (meter Microsoft.EntityFrameworkCore)
 // dotnet run -c Release -- --filter '*'    → BenchmarkDotNet

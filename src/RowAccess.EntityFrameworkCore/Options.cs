@@ -1,6 +1,6 @@
 using System.Linq.Expressions;
 
-namespace RowAccess;
+namespace RowAccess.EntityFrameworkCore;
 
 public enum MissingIdentityBehavior { Deny, Throw, Allow }
 

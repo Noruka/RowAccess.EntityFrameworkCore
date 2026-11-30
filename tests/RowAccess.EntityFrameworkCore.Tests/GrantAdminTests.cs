@@ -1,4 +1,4 @@
-using RowAccess;
+using RowAccess.EntityFrameworkCore;
 
 namespace RowAccess.EntityFrameworkCore.Tests;
 

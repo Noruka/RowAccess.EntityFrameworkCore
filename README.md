@@ -2,7 +2,7 @@
 
 Row-level access control for EF Core 10+. Declarative, context-aware rules that filter reads and guard writes, updates and deletes, with no dependency on a specific database provider.
 
-> **Status: preview (0.1.0-preview).** The API may still change. Not yet published to NuGet.
+> **Status: preview.** The API may still change.
 
 ## Features
 
@@ -26,9 +26,18 @@ Row-level access control for EF Core 10+. Declarative, context-aware rules that 
 
 Requires .NET 10 and EF Core 10.
 
+```bash
+dotnet add package RowAccess.EntityFrameworkCore --prerelease
+dotnet add package RowAccess.EntityFrameworkCore.AspNetCore --prerelease   # optional
+```
+
+Namespaces match the package names: `RowAccess.EntityFrameworkCore` and `RowAccess.EntityFrameworkCore.AspNetCore`.
+
 ## Quick start
 
 ```csharp
+using RowAccess.EntityFrameworkCore;
+
 var options = new AccessOptions()
     .Scope<Employee>("department", nameof(Employee.UserId), nameof(Employee.DepartmentId), nameof(Employee.CompanyId))
     // Default permissions: vacation.read, vacation.create, vacation.update, vacation.delete.
@@ -47,6 +56,8 @@ var ids = await db.Vacations.ApplyAccessFilter().Select(v => v.Id).ToListAsync()
 ### ASP.NET Core
 
 ```csharp
+using RowAccess.EntityFrameworkCore.AspNetCore;
+
 builder.Services.AddRowAccess(options, r => r
     .SubjectFromClaims()                 // sub + roles
     .ContextFromHeader("X-Company")      // context defined by you (company, store...)
@@ -91,6 +102,10 @@ o.UseMySql(cs, version, my => my.UseParameterizedCollectionMode(ParameterTransla
 - `tests/RowAccess.EntityFrameworkCore.Tests` — sample scenario (employees, departments, vacations across two companies; the domain is only an example).
 - `benchmarks/RowAccess.EntityFrameworkCore.Benchmarks` — BenchmarkDotNet suite.
 - `docs/` — design notes and decisions (Spanish).
+
+## Releasing
+
+Push a tag such as `v0.1.0-preview.1`: `.github/workflows/publish.yml` tests, packs (version taken from the tag, with symbols) and pushes both packages to NuGet. It needs the repository secret `NUGET_API_KEY`.
 
 ## Build and test
 

@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using RowAccess;
+using RowAccess.EntityFrameworkCore;
 using Xunit.Abstractions;
 
 namespace RowAccess.EntityFrameworkCore.Tests;

@@ -1,5 +1,5 @@
 using System.Text.Json;
-using RowAccess;
+using RowAccess.EntityFrameworkCore;
 
 namespace RowAccess.EntityFrameworkCore.Tests;
 

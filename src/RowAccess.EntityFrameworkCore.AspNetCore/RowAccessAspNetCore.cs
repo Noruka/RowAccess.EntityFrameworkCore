@@ -6,7 +6,7 @@ using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace RowAccess.AspNetCore;
+namespace RowAccess.EntityFrameworkCore.AspNetCore;
 
 /// <summary>Configuración de la integración: de dónde salen el sujeto y el contexto, qué store de grants usar y la caché.</summary>
 public sealed class RowAccessBuilder
