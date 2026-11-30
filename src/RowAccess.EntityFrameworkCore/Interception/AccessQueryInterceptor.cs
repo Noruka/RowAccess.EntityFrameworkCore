@@ -3,6 +3,7 @@ using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Query;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace RowAccess.EntityFrameworkCore;
 
@@ -51,16 +52,24 @@ public sealed class AccessQueryInterceptor : IQueryExpressionInterceptor
             _options.ApplyModel(context.Model);
         }
 
-        var collector = new MarkerCollector();
-        collector.Visit(queryExpression);
-        CheckAutoIncludes(queryExpression, collector, eventData.Context?.Model);
-        var writeGuard = AllowedWriteGuard(queryExpression);
-        if (writeGuard is not null && IsMarker(writeGuard, AccessMarkers.GuardUpdateMethod))
+        try
         {
-            CheckUpdateSetters((MethodCallExpression)queryExpression, writeGuard, eventData.Context?.Model);
-        }
+            var collector = new MarkerCollector();
+            collector.Visit(queryExpression);
+            CheckAutoIncludes(queryExpression, collector, eventData.Context?.Model);
+            var writeGuard = AllowedWriteGuard(queryExpression);
+            if (writeGuard is not null && IsMarker(writeGuard, AccessMarkers.GuardUpdateMethod))
+            {
+                CheckUpdateSetters((MethodCallExpression)queryExpression, writeGuard, eventData.Context?.Model);
+            }
 
-        return new Rewriter(_options, collector, writeGuard).Rewrite(queryExpression);
+            return new Rewriter(_options, collector, writeGuard).Rewrite(queryExpression);
+        }
+        catch (AccessControlException ex)
+        {
+            RowAccessTelemetry.QueryRejected(ex, eventData.Context is { } db ? RowAccessLog.For(db) : NullLogger.Instance);
+            throw;
+        }
     }
 
     /// <summary>

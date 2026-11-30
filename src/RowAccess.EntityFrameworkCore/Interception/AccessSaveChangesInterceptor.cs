@@ -1,11 +1,14 @@
+using System.Diagnostics;
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Query;
+using Microsoft.Extensions.Logging;
 
 namespace RowAccess.EntityFrameworkCore;
 
@@ -104,13 +107,55 @@ public sealed class AccessSaveChangesInterceptor : SaveChangesInterceptor
             return;
         }
 
+        var logger = RowAccessLog.For(db);
+        var start = Stopwatch.GetTimestamp();
+        using var activity = RowAccessTelemetry.Source.StartActivity("rowaccess.write.validate");
+        activity?.SetTag("rowaccess.write.entries", checks.Count);
+        var denied = new StrongBox<int>();
+        try
+        {
+            await ValidateChecksAsync(db, access, checks, logger, denied, isAsync, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            activity?.SetStatus(ActivityStatusCode.Error, ex.GetType().Name);
+            activity?.SetTag(RowAccessTelemetry.ErrorTypeTag, ex.GetType().FullName);
+            throw;
+        }
+        finally
+        {
+            activity?.SetTag("rowaccess.write.denied", denied.Value);
+            var elapsed = Stopwatch.GetElapsedTime(start);
+            if (RowAccessTelemetry.WriteValidationDuration.Enabled)
+            {
+                RowAccessTelemetry.WriteValidationDuration.Record(elapsed.TotalSeconds);
+            }
+
+            RowAccessLog.WritesValidated(logger, checks.Count, elapsed.TotalMilliseconds, denied.Value);
+        }
+    }
+
+    /// <summary>Validates the checks, counting the denied ones in <paramref name="denied"/>. Throws on the first denial that throws.</summary>
+    private async ValueTask ValidateChecksAsync(DbContext db, IAccessContext access, List<Check> checks, ILogger logger, StrongBox<int> denied, bool isAsync, CancellationToken ct)
+    {
+        if (RowAccessTelemetry.WriteChecks.Enabled)
+        {
+            foreach (var c in checks)
+            {
+                RowAccessTelemetry.WriteChecks.Add(
+                    1,
+                    new KeyValuePair<string, object?>(RowAccessTelemetry.EntityTag, _options.GetConfig(c.Entry.Metadata.ClrType)!.Name),
+                    new KeyValuePair<string, object?>(RowAccessTelemetry.ActionTag, RowAccessTelemetry.ActionName(c.Action)));
+            }
+        }
+
         var predicates = new Dictionary<(Type, AccessAction), (LambdaExpression? Predicate, string Decision)>();
         foreach (var c in checks)
         {
             var k = (c.Entry.Metadata.ClrType, c.Action);
             if (!predicates.ContainsKey(k))
             {
-                predicates[k] = AccessFilterBuilder.BuildPredicate(k.ClrType, db, access, _options, c.Action);
+                predicates[k] = AccessFilterBuilder.BuildPredicate(k.ClrType, db, access, _options, c.Action, logger);
             }
         }
 
@@ -173,7 +218,19 @@ public sealed class AccessSaveChangesInterceptor : SaveChangesInterceptor
             }
 
             var ctx = new WriteDeniedContext(entry, c.Action, reason, access);
-            var behavior = _options.GetConfig(type)?.OnWriteDenied?.Invoke(ctx) ?? _options.OnWriteDenied(ctx);
+            var config = _options.GetConfig(type)!;
+            var behavior = config.OnWriteDenied?.Invoke(ctx) ?? _options.OnWriteDenied(ctx);
+            if (RowAccessTelemetry.WritesDenied.Enabled)
+            {
+                RowAccessTelemetry.WritesDenied.Add(
+                    1,
+                    new KeyValuePair<string, object?>(RowAccessTelemetry.EntityTag, config.Name),
+                    new KeyValuePair<string, object?>(RowAccessTelemetry.ActionTag, RowAccessTelemetry.ActionName(c.Action)),
+                    new KeyValuePair<string, object?>(RowAccessTelemetry.BehaviorTag, RowAccessTelemetry.BehaviorName(behavior)));
+            }
+
+            RowAccessLog.WriteDenied(logger, c.Action, config.Name, reason, behavior);
+            denied.Value++;
             switch (behavior)
             {
                 case WriteDeniedBehavior.Skip:

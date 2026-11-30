@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace RowAccess.EntityFrameworkCore;
 
 /// <summary>
@@ -58,8 +60,46 @@ public sealed class AccessContext : IAccessContext
     public async Task LoadGrantsAsync(IAccessGrantStore store, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(store);
-        Grants = Subject is null
-            ? []
-            : await store.LoadAsync(Subject.GrantKeys(), ContextKeys, cancellationToken).ConfigureAwait(false);
+        if (Subject is null)
+        {
+            Grants = [];
+            return;
+        }
+
+        var start = RowAccessTelemetry.GrantLoadDuration.Enabled ? Stopwatch.GetTimestamp() : 0;
+        using var activity = RowAccessTelemetry.Source.StartActivity("rowaccess.grants.load");
+        activity?.SetTag("rowaccess.context.count", ContextKeys.Count);
+        string? errorType = null;
+        try
+        {
+            Grants = await store.LoadAsync(Subject.GrantKeys(), ContextKeys, cancellationToken).ConfigureAwait(false);
+            activity?.SetTag("rowaccess.grants.count", Grants.Count);
+            if (RowAccessTelemetry.GrantsLoaded.Enabled)
+            {
+                RowAccessTelemetry.GrantsLoaded.Record(Grants.Count);
+            }
+        }
+        catch (Exception ex)
+        {
+            errorType = ex.GetType().FullName;
+            activity?.SetStatus(ActivityStatusCode.Error, ex.GetType().Name);
+            activity?.SetTag(RowAccessTelemetry.ErrorTypeTag, errorType);
+            throw;
+        }
+        finally
+        {
+            if (start != 0)
+            {
+                var elapsed = RowAccessTelemetry.ElapsedSeconds(start);
+                if (errorType is null)
+                {
+                    RowAccessTelemetry.GrantLoadDuration.Record(elapsed);
+                }
+                else
+                {
+                    RowAccessTelemetry.GrantLoadDuration.Record(elapsed, new KeyValuePair<string, object?>(RowAccessTelemetry.ErrorTypeTag, errorType));
+                }
+            }
+        }
     }
 }
