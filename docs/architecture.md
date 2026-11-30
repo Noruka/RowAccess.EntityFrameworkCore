@@ -141,7 +141,6 @@ Pooled `DbContext` instances are created once and reused, so the access context 
 |---|---|
 | Lazy loading | Not supported; fails closed. |
 | Column visibility | Per query (union of denied columns), not per row. |
-| SQL Server | Supported by the test suite, not yet verified. |
-| MySQL on EF Core 10 | Depends on the `Microting.EntityFrameworkCore.MySql` fork until the official Pomelo provider supports EF Core 10. |
+| MySQL on EF Core 10 | Supported through the `Microting.EntityFrameworkCore.MySql` fork, because the official Pomelo provider has no EF Core 10 release yet. |
 | Performance | Measured on SQLite, SQL Server and PostgreSQL ([results](performance.md)): reads cost about the same as a hand-written filter, `Values` grants on the same property are merged into one `IN`, and scope checks in `SaveChanges` are batched. |
 | Operations | No built-in migrations for the grant table, administration UI or `Explain()` yet. Logs, metrics and traces are described in [Diagnostics](diagnostics.md). |

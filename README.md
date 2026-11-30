@@ -1,4 +1,4 @@
-# RowAccess.EntityFrameworkCore
+# <img src="https://raw.githubusercontent.com/Noruka/RowAccess.EntityFrameworkCore/master/assets/icon.png" alt="" width="40" height="40" align="top"> RowAccess.EntityFrameworkCore
 
 [![NuGet](https://img.shields.io/nuget/vpre/RowAccess.EntityFrameworkCore.svg?label=RowAccess.EntityFrameworkCore)](https://www.nuget.org/packages/RowAccess.EntityFrameworkCore)
 [![NuGet](https://img.shields.io/nuget/vpre/RowAccess.EntityFrameworkCore.AspNetCore.svg?label=RowAccess.EntityFrameworkCore.AspNetCore)](https://www.nuget.org/packages/RowAccess.EntityFrameworkCore.AspNetCore)
@@ -191,10 +191,10 @@ RowAccess only produces LINQ, so it works with any EF Core 10 provider that can 
 |---|---|---|
 | SQLite | `Microsoft.EntityFrameworkCore.Sqlite` | Default for local runs |
 | PostgreSQL | `Npgsql.EntityFrameworkCore.PostgreSQL` | Verified |
-| MySQL | `Microting.EntityFrameworkCore.MySql` | Verified (see the note below) |
-| SQL Server | `Microsoft.EntityFrameworkCore.SqlServer` | Supported by the suite, not yet verified |
+| SQL Server | `Microsoft.EntityFrameworkCore.SqlServer` | Verified on SQL Server 2022 |
+| MySQL | `Microting.EntityFrameworkCore.MySql` | Verified on MySQL 8 (see the note below) |
 
-**MySQL:** the official Pomelo provider has no EF Core 10 release yet, so the tests use the `Microting.EntityFrameworkCore.MySql` fork. Configure collections as parameters, otherwise `Values` rules are inlined as literals and every set of values compiles its own query:
+**MySQL:** the supported provider is `Microting.EntityFrameworkCore.MySql`, a fork of Pomelo that targets EF Core 10 (the official Pomelo provider has no EF Core 10 release yet). The test suite runs against it. Configure collections as parameters, otherwise `Values` rules are inlined as literals and every set of values compiles its own query:
 
 ```csharp
 o.UseMySql(cs, version, my => my.UseParameterizedCollectionMode(ParameterTranslationMode.MultipleParameters));
