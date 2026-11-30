@@ -40,6 +40,8 @@ public sealed class EntityAccessConfig
 
     internal bool ContextExplicit { get; set; }
 
+    internal bool NameExplicit { get; set; }
+
     internal bool NoContext { get; set; }
 
     /// <summary>Gets the path from the entity to the value of each scope, keyed by scope name.</summary>

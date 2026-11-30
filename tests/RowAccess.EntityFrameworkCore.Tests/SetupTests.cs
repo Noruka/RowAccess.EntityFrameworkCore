@@ -57,12 +57,13 @@ public class SetupDb(DbContextOptions<SetupDb> options) : DbContext(options)
 
 public class SetupTests
 {
-    private static IModel Model()
+    private static readonly Lazy<IModel> SharedModel = new(() =>
     {
-        using var conn = new SqliteConnection("DataSource=:memory:");
-        using var db = new SetupDb(new DbContextOptionsBuilder<SetupDb>().UseSqlite(conn).Options);
+        using var db = new SetupDb(new DbContextOptionsBuilder<SetupDb>().UseSqlite("DataSource=:memory:").Options);
         return db.Model;
-    }
+    });
+
+    private static IModel Model() => SharedModel.Value;
 
     [Fact]
     public void Attributes_configuration_classes_and_conventions_build_the_configuration()
@@ -83,6 +84,38 @@ public class SetupTests
 
         Assert.Null(options.GetConfigByName(nameof(Country)));
         Assert.Null(options.GetConfigByName(nameof(AccessGrant)));
+    }
+
+    public class VacationRequest
+    {
+        public int Id { get; set; }
+    }
+
+    [Theory]
+    [InlineData(null, "vacationrequest")]
+    [InlineData(EntityNameStyle.TypeName, "VacationRequest")]
+    [InlineData(EntityNameStyle.CamelCase, "vacationRequest")]
+    [InlineData(EntityNameStyle.KebabCase, "vacation-request")]
+    [InlineData(EntityNameStyle.SnakeCase, "vacation_request")]
+    public void Default_entity_names_are_lowercase_and_the_style_can_be_changed_at_any_time(EntityNameStyle? style, string expected)
+    {
+        var options = new AccessOptions().Entity<VacationRequest>().Entity<Invoice>(e => e.Named("Bill"));
+        if (style is { } s)
+        {
+            options.EntityNames(s);
+        }
+
+        Assert.Equal(expected, options.EntityName<VacationRequest>());
+        Assert.Equal($"{expected}.read", options.GetConfigByName(expected)!.PermissionFor(AccessAction.Read));
+        Assert.Equal("Bill", options.EntityName<Invoice>());
+    }
+
+    [Fact]
+    public void Custom_entity_naming_and_clashes()
+    {
+        var options = new AccessOptions().EntityNames(t => "x_" + t.Name).Entity<VacationRequest>();
+        Assert.Equal("x_VacationRequest", options.EntityName<VacationRequest>());
+        Assert.Throws<InvalidOperationException>(() => new AccessOptions().Entity<VacationRequest>().Entity<Invoice>().EntityNames(_ => "same"));
     }
 
     [Fact]

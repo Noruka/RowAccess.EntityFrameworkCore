@@ -72,7 +72,7 @@ var access = new AccessOptions()
         .ReadOnly());
 ```
 
-- **Stable name.** `Entity<T>("vacation", ...)`, `.Named("vacation")` or `[RowAccess("vacation")]` store grants under `vacation`. Renaming the class does not break existing grants, and two classes with the same name in different namespaces do not collide. Without a name, `typeof(T).Name` is used. Names must be unique.
+- **Stable name.** `Entity<T>("vacation", ...)`, `.Named("vacation")` or `[RowAccess("vacation")]` store grants under `vacation`. Renaming the class does not break existing grants, and two classes with the same name in different namespaces do not collide. Without a name, the type name is formatted with `EntityNames(...)`: lowercase by default (`VacationRequest` becomes `vacationrequest`), or `TypeName`, `CamelCase`, `KebabCase`, `SnakeCase`, or a custom `Func<Type, string>`. Default names change when the class is renamed, so give explicit names to entities with grants in production. Names must be unique.
 - **Permissions.** Each action gets `{name}.read`, `{name}.create`, `{name}.update` and `{name}.delete`. `.Read("x")`, `.Create("x")`, `.Update("x")` and `.Delete("x")` only rename a permission (`.Permission("x")` is the same as `.Read("x")`).
 - **Disabled actions.** `.Disable(AccessAction.Delete)` or `.ReadOnly()` deny an action whatever the grants say. The validator rejects grants for disabled actions.
 - **Listing permissions.** `EntityAccessConfig.EffectivePermissions` and `AccessOptions.GetConfigByName(name)` help build an administration UI.

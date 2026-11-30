@@ -56,7 +56,7 @@ Protection is opt-in. Mark an entity with an attribute, or keep your domain free
 ```csharp
 using RowAccess.EntityFrameworkCore;
 
-[RowAccess("vacation")]                  // stable name stored in grants; the type name when omitted
+[RowAccess("vacation")]                  // stable name stored in grants; the lowercase type name when omitted
 public class Vacation
 {
     public int Id { get; set; }

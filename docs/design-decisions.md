@@ -7,7 +7,7 @@ This document records the main design decisions of RowAccess.EntityFrameworkCore
 - **Grant table with structured JSON rules, not free-form expressions.** Rules can be validated, versioned and audited, and there is nothing to parse or inject.
 - **Scopes and entity mappings in code; assignments in the table.** Scopes are a contract of the application and change with deployments. Who gets which rule changes at runtime.
 - **Field rules with a closed set of operators.** They cover what an external rules engine would have offered. They are described by a JSON Schema and validated when a grant is written, not when a query runs.
-- **Stable entity names in grants.** `Entity<T>("name", ...)` (default `Type.Name`, must be unique). Renaming a class does not break grants and classes with the same name in different namespaces do not collide.
+- **Stable entity names in grants.** `Entity<T>("name", ...)` (by default the type name in lowercase, configurable with `EntityNames`; must be unique). Renaming a class does not break grants and classes with the same name in different namespaces do not collide.
 - **Default permissions `{entity}.{action}`.** Less configuration. `.Read("x")`, `.Create("x")` and so on only rename a permission. To make sure an action can never be opened by a grant, use `.Disable(...)` or `.ReadOnly()`.
 - **Named paths (`.Path`) for `Values` and `Fields` rules.** They model hierarchies without denormalising. Using the same name throughout a hierarchy keeps grants uniform.
 

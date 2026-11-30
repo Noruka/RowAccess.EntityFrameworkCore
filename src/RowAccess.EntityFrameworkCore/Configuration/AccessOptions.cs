@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace RowAccess.EntityFrameworkCore;
@@ -19,6 +20,7 @@ public sealed class AccessOptions
     private Dictionary<Type, EntityAccessConfig> _entities = [];
     private readonly Dictionary<string, ScopeDefinition> _scopes = [];
     private IModel? _lastModel;
+    private Func<Type, string> _naming = type => Format(type.Name, EntityNameStyle.LowerCase);
 
     /// <summary>Gets or sets what happens when there is no subject. The default is <see cref="MissingIdentityBehavior.Deny"/>.</summary>
     public MissingIdentityBehavior MissingIdentity { get; set; } = MissingIdentityBehavior.Deny;
@@ -113,12 +115,70 @@ public sealed class AccessOptions
         return this;
     }
 
+    /// <summary>
+    /// Sets how the stable name of an entity is derived from its type name when no name is given with
+    /// <see cref="EntityAccessBuilder{T}.Named"/>, <see cref="Entity{T}(string, Action{EntityAccessBuilder{T}})"/> or
+    /// <see cref="RowAccessAttribute"/>. The default is <see cref="EntityNameStyle.LowerCase"/>.
+    /// </summary>
+    /// <remarks>Default names change when the class is renamed; give explicit names to entities with grants in production.</remarks>
+    /// <param name="style">The naming style.</param>
+    /// <returns>This instance.</returns>
+    public AccessOptions EntityNames(EntityNameStyle style) => EntityNames(type => Format(type.Name, style));
+
+    /// <summary>
+    /// Sets a custom function that derives the default stable name of an entity from its type.
+    /// </summary>
+    /// <param name="naming">The naming function.</param>
+    /// <returns>This instance.</returns>
+    /// <exception cref="InvalidOperationException">Two entities end up with the same name.</exception>
+    public AccessOptions EntityNames(Func<Type, string> naming)
+    {
+        ArgumentNullException.ThrowIfNull(naming);
+        lock (_sync)
+        {
+            _naming = naming;
+            var renamed = _entities.Values.Where(c => !c.NameExplicit).ToList();
+            foreach (var config in renamed)
+            {
+                config.Name = DefaultName(config.EntityType);
+            }
+
+            var clash = _entities.Values.GroupBy(c => c.Name).FirstOrDefault(g => g.Count() > 1);
+            if (clash is not null)
+            {
+                throw new InvalidOperationException(
+                    $"The name '{clash.Key}' is used by {string.Join(" and ", clash.Select(c => c.EntityType.FullName))}. Give one of them an explicit name.");
+            }
+        }
+
+        return this;
+    }
+
+    private string DefaultName(Type type)
+    {
+        var name = _naming(type);
+        return string.IsNullOrWhiteSpace(name)
+            ? throw new InvalidOperationException($"The entity naming function returned no name for {type.FullName}.")
+            : name;
+    }
+
+    private static string Format(string name, EntityNameStyle style) => style switch
+    {
+        EntityNameStyle.LowerCase => name.ToLowerInvariant(),
+        EntityNameStyle.TypeName => name,
+        EntityNameStyle.CamelCase => JsonNamingPolicy.CamelCase.ConvertName(name),
+        EntityNameStyle.KebabCase => JsonNamingPolicy.KebabCaseLower.ConvertName(name),
+        EntityNameStyle.SnakeCase => JsonNamingPolicy.SnakeCaseLower.ConvertName(name),
+        _ => throw new ArgumentOutOfRangeException(nameof(style)),
+    };
+
     /// <summary>Gets the property name set with <see cref="BindContextByConvention"/>, if any.</summary>
     public string? ContextConvention { get; private set; }
 
     /// <summary>
     /// Protects an entity. The stable name is the one given with <see cref="EntityAccessBuilder{T}.Named"/>, else the one
-    /// of <see cref="RowAccessAttribute"/>, else the type name.
+    /// of <see cref="RowAccessAttribute"/>, else the type name formatted with <see cref="EntityNames(EntityNameStyle)"/>
+    /// (lowercase by default).
     /// </summary>
     /// <typeparam name="T">The entity type.</typeparam>
     /// <param name="configure">Configures the entity.</param>
@@ -266,7 +326,8 @@ public sealed class AccessOptions
         {
             if (string.IsNullOrWhiteSpace(config.Name))
             {
-                config.Name = config.EntityType.Name;
+                config.Name = DefaultName(config.EntityType);
+                config.NameExplicit = false;
             }
 
             var clash = _entities.Values.FirstOrDefault(c => c.Name == config.Name && c.EntityType != config.EntityType);
@@ -294,6 +355,7 @@ public sealed class AccessOptions
         if (attribute.Name is { } name)
         {
             config.Name = name;
+            config.NameExplicit = true;
         }
 
         if (attribute.ReadOnly)

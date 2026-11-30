@@ -24,6 +24,7 @@ public sealed class EntityAccessBuilder<T>
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         Config.Name = name;
+        Config.NameExplicit = true;
         return this;
     }
 
