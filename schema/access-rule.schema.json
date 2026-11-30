@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.invalid/rowaccess/access-rule.schema.json",
+  "$id": "https://raw.githubusercontent.com/Noruka/RowAccess.EntityFrameworkCore/master/schema/access-rule.schema.json",
   "title": "RowAccess AccessRule (v1)",
-  "description": "Regla de un grant (AccessGrant.RuleJson). Estructurada: sin expresiones en texto. La validación semántica (propiedades, scopes, permisos) la hace AccessGrantValidator.",
+  "description": "Rule of a grant (AccessGrant.RuleJson). Structured data, never a text expression. Semantic validation (properties, scopes, permissions) is done by AccessGrantValidator.",
   "type": "object",
   "required": ["kind"],
   "properties": {

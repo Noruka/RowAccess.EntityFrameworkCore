@@ -4,13 +4,13 @@ using RowAccess.EntityFrameworkCore;
 
 namespace RowAccess.EntityFrameworkCore.Tests;
 
-/// <summary>DbContext apto para pooling: solo DbContextOptions en el constructor; el contexto de acceso se asigna al prestar
-/// y se limpia al devolver al pool.</summary>
+/// <summary>A poolable DbContext: only DbContextOptions in the constructor; the access context is assigned on lease
+/// and cleared when returned to the pool.</summary>
 public class PooledTestDb(DbContextOptions<PooledTestDb> options) : DbContext(options), IPoolableAccessDbContext
 {
     private IAccessContext? _access;
     public DbSet<Vacation> Vacations => Set<Vacation>();
-    public IAccessContext AccessContext => _access!; // null → la librería lo trata como "sin identidad"
+    public IAccessContext AccessContext => _access!; // null is treated as "no identity"
     public AccessOptions AccessOptions => this.GetAccessOptions();
     public void SetAccessContext(IAccessContext? access) => _access = access;
 
@@ -34,7 +34,7 @@ public class PoolingTests
             .Options;
         var pool = new PooledDbContextFactory<PooledTestDb>(options, poolSize: 1);
 
-        AccessContext Ctx(string user) // en una app real: el IAccessContext scoped de la petición
+        AccessContext Ctx(string user) // in a real app: the scoped IAccessContext of the request
         {
             var ac = new AccessContext { Subject = new AccessSubject(user), ContextKey = "1" };
             using var loader = env.AsBypass();
@@ -54,9 +54,9 @@ public class PoolingTests
             second = carl;
             Assert.Equal(new[] { 4 }, Ids(carl));
         }
-        Assert.Same(first, second); // es la misma instancia del pool
+        Assert.Same(first, second); // it is the same pooled instance
 
-        // Alguien toma la instancia del pool sin pasar por la fábrica: no hereda a Carl, queda "sin identidad" (Deny).
+        // Someone takes the pooled instance without the factory: it does not inherit Carl and has no identity (Deny).
         using var raw = pool.CreateDbContext();
         Assert.Same(first, raw);
         Assert.Empty(Ids(raw));

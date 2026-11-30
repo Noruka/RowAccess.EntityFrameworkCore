@@ -5,7 +5,7 @@ using RowAccess.EntityFrameworkCore.AspNetCore;
 
 namespace RowAccess.EntityFrameworkCore.Tests;
 
-/// <summary>BD por tenant + caché de grants compartida: la partición (tenant) separa claves y etiquetas.</summary>
+/// <summary>Database per tenant with a shared grant cache: the partition (tenant) separates keys and tags.</summary>
 public class TenantCacheTests
 {
     private sealed class Tenant { public string? Id; public IAccessGrantStore Store = null!; }
@@ -28,7 +28,7 @@ public class TenantCacheTests
             => Task.FromResult<IReadOnlyList<AccessGrant>>([]);
     }
 
-    // Mismo sujeto "u:ana" en dos tenants con grants distintos.
+    // The same subject "u:ana" in two tenants with different grants.
     private static readonly Counting StoreA = new(new InMemoryAccessGrantStore([
         AccessGrant.Create("u:ana", "1", "vacations.read", nameof(Vacation), AccessRule.All())]));
     private static readonly Counting StoreB = new(new InMemoryAccessGrantStore([
@@ -55,7 +55,7 @@ public class TenantCacheTests
     {
         await using var sp = Services(partitioned: false);
         Assert.Equal(RuleKind.All, await LoadAs(sp, "A", StoreA));
-        Assert.Equal(RuleKind.All, await LoadAs(sp, "B", StoreB)); // fuga: B recibe los grants de A
+        Assert.Equal(RuleKind.All, await LoadAs(sp, "B", StoreB)); // leak: B receives A's grants
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public class TenantCacheTests
         await using var sp = Services(partitioned: true);
         Assert.Equal(RuleKind.All, await LoadAs(sp, "A", StoreA));
         Assert.Equal(RuleKind.Values, await LoadAs(sp, "B", StoreB));
-        Assert.Equal(RuleKind.All, await LoadAs(sp, "A", StoreA)); // desde caché, sigue siendo el de A
+        Assert.Equal(RuleKind.All, await LoadAs(sp, "A", StoreA)); // from cache, still A's
     }
 
     [Fact]
@@ -78,8 +78,8 @@ public class TenantCacheTests
         await admin.RevokeAllAsync("u:ana");
 
         await LoadAs(sp, "A", StoreA); await LoadAs(sp, "B", StoreB);
-        Assert.Equal(a0 + 1, StoreA.Loads); // A se recarga
-        Assert.Equal(b0, StoreB.Loads);     // B sigue en caché
+        Assert.Equal(a0 + 1, StoreA.Loads); // A is reloaded
+        Assert.Equal(b0, StoreB.Loads);     // B stays cached
     }
 
     [Fact]

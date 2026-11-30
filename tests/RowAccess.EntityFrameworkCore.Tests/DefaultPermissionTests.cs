@@ -3,7 +3,7 @@ using RowAccess.EntityFrameworkCore;
 
 namespace RowAccess.EntityFrameworkCore.Tests;
 
-/// <summary>Permisos por defecto "{entidad}.{acción}"; Read()/Create()/... solo los renombran; Disable()/ReadOnly() cierran acciones.</summary>
+/// <summary>Default permissions are "{entity}.{action}"; Read()/Create()/... only rename them; Disable()/ReadOnly() close actions.</summary>
 public class DefaultPermissionTests
 {
     [Fact]
@@ -24,7 +24,7 @@ public class DefaultPermissionTests
         Assert.Equal("billing.view", invoice.PermissionFor(AccessAction.Read));
         Assert.Equal("invoice.update", invoice.PermissionFor(AccessAction.Update));
 
-        var employee = o.GetConfigByName("Employee")!; // sin nombre: Type.Name
+        var employee = o.GetConfigByName("Employee")!; // no name: Type.Name
         Assert.Equal(new[] { "Employee.read" }, employee.EffectivePermissions.Values);
         Assert.Null(employee.PermissionFor(AccessAction.Delete));
     }
@@ -39,11 +39,11 @@ public class DefaultPermissionTests
     [Fact]
     public void A_grant_of_the_default_permission_enables_the_action()
     {
-        using var env = new TestEnv(); // Employee solo renombra Read ("employees.read"); Create queda "Employee.create"
+        using var env = new TestEnv(); // Employee only renames Read ("employees.read"); Create stays "Employee.create"
         using (var bea = env.As("bea", "1"))
         {
             bea.Employees.Add(new Employee { Id = 98, CompanyId = 1, UserId = "zoe", DepartmentId = 1, Name = "Zoe" });
-            Assert.Throws<AccessDeniedException>(() => bea.SaveChanges()); // sin grant
+            Assert.Throws<AccessDeniedException>(() => bea.SaveChanges()); // no grant
         }
         env.AddGrants(AccessGrant.Create("u:bea", "1", "Employee.create", nameof(Employee), AccessRule.All()));
         using (var bea = env.As("bea", "1"))
@@ -54,7 +54,7 @@ public class DefaultPermissionTests
         using (var bea = env.As("bea", "1"))
         {
             bea.Employees.Add(new Employee { Id = 97, CompanyId = 2, UserId = "zoe", DepartmentId = 1, Name = "Zoe" });
-            Assert.Throws<AccessDeniedException>(() => bea.SaveChanges()); // el contexto sigue mandando
+            Assert.Throws<AccessDeniedException>(() => bea.SaveChanges()); // the context still applies
         }
     }
 
@@ -62,15 +62,15 @@ public class DefaultPermissionTests
     public void A_disabled_action_is_denied_even_with_grants_and_its_grants_are_rejected()
     {
         using var env = new TestEnv(vacationExtra: e => e.Disable(AccessAction.Delete));
-        // Grant colado directamente en la tabla (sin pasar por el validador).
+        // Grant inserted straight into the table, bypassing the validator.
         env.AddGrants(AccessGrant.Create("u:hr", "1", "vacations.delete", nameof(Vacation), AccessRule.All()),
                       AccessGrant.Create("u:hr", "1", "Vacation.delete", nameof(Vacation), AccessRule.All()));
         using (var hr = env.As("hr", "1"))
         {
-            hr.Vacations.Remove(hr.Vacations.Attach(new Vacation { Id = 1, CompanyId = 1, EmployeeId = 1, Reason = "Boda" }).Entity);
+            hr.Vacations.Remove(hr.Vacations.Attach(new Vacation { Id = 1, CompanyId = 1, EmployeeId = 1, Reason = "Wedding" }).Entity);
             Assert.Throws<AccessDeniedException>(() => hr.SaveChanges());
         }
-        using (var hr = env.As("hr", "1")) // borrado masivo: el filtro es "false", no borra nada
+        using (var hr = env.As("hr", "1")) // bulk delete: the filter is false, nothing is deleted
             Assert.Equal(0, hr.Vacations.ApplyAccessFilter(AccessAction.Delete).Where(v => v.Id == 1).ExecuteDelete());
         using (var check = env.AsBypass())
             Assert.True(check.Vacations.ApplyAccessFilter().Any(v => v.Id == 1));

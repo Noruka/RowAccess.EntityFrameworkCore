@@ -4,7 +4,7 @@ using Xunit.Abstractions;
 
 namespace RowAccess.EntityFrameworkCore.Tests;
 
-/// <summary>Formas de consulta: Join, LeftJoin, GroupJoin, GroupBy, Include/ThenInclude y AutoInclude.</summary>
+/// <summary>Query shapes: Join, LeftJoin, GroupJoin, GroupBy, Include/ThenInclude and AutoInclude.</summary>
 public class QueryShapeTests(ITestOutputHelper output)
 {
     [Fact]
@@ -17,17 +17,17 @@ public class QueryShapeTests(ITestOutputHelper output)
         var rows = ana.Vacations.ApplyAccessFilter()
             .Join(ana.Employees.ApplyAccessFilter(), v => v.EmployeeId, e => e.Id, (v, e) => new { v.Id, e.Name })
             .OrderBy(r => r.Id).ToList();
-        Assert.Equal(new[] { 1, 2 }, rows.Select(r => r.Id).ToArray()); // la vacación de Bea no casa: Ana no ve su ficha
+        Assert.Equal(new[] { 1, 2 }, rows.Select(r => r.Id).ToArray()); // Bea's vacation does not match: Ana cannot see her record
 
         var salaries = bea.Vacations.ApplyAccessFilter()
             .Join(bea.Employees.ApplyAccessFilter(), v => v.EmployeeId, e => e.Id, (v, e) => new { v.Id, e.Salary, v.Reason })
             .ToList();
-        Assert.All(salaries, r => { Assert.Equal(0m, r.Salary); Assert.Null(r.Reason); }); // denegadas: default en el resultSelector
+        Assert.All(salaries, r => { Assert.Equal(0m, r.Salary); Assert.Null(r.Reason); }); // denied: default in the result selector
 
         Assert.Throws<DeniedColumnException>(() => bea.Vacations.ApplyAccessFilter()
-            .Join(bea.Employees.ApplyAccessFilter(), v => v.Reason, e => e.Name, (v, e) => v.Id).ToList()); // clave con columna denegada
+            .Join(bea.Employees.ApplyAccessFilter(), v => v.Reason, e => e.Name, (v, e) => v.Id).ToList()); // key with a denied column
         Assert.Throws<UnguardedQueryException>(() => ana.Vacations.ApplyAccessFilter()
-            .Join(ana.Employees, v => v.EmployeeId, e => e.Id, (v, e) => e.Name).ToList());               // lado sin filtro
+            .Join(ana.Employees, v => v.EmployeeId, e => e.Id, (v, e) => e.Name).ToList());               // unfiltered side
     }
 
     [Fact]
@@ -63,7 +63,7 @@ public class QueryShapeTests(ITestOutputHelper output)
         var byName = ana.Vacations.ApplyAccessFilter().GroupBy(v => v.Employee.Name)
             .Select(g => new { g.Key, N = g.Count() }).ToList();
         Assert.Equal(2, byName.Single(g => g.Key == "Ana").N);
-        Assert.Equal(1, byName.Single(g => g.Key == null).N); // Bea no aparece: agrupa como "no visible"
+        Assert.Equal(1, byName.Single(g => g.Key == null).N); // Bea does not appear: grouped as not visible
         Assert.DoesNotContain(byName, g => g.Key == "Bea");
     }
 
@@ -78,7 +78,7 @@ public class QueryShapeTests(ITestOutputHelper output)
 
         var emps = eva.Employees.ApplyAccessFilter().Include(e => e.Vacations).ThenInclude(v => v.Notes).OrderBy(e => e.Id).ToList();
         Assert.Equal(new[] { 1, 0, 0 }, emps.Select(e => e.Vacations.Count).ToArray());
-        Assert.Equal("nota 1", emps[0].Vacations.Single().Notes.Single().Text);
+        Assert.Equal("note 1", emps[0].Vacations.Single().Notes.Single().Text);
 
         Assert.Throws<DeniedColumnException>(() =>
             eva.Employees.ApplyAccessFilter().Include(e => e.Vacations).ThenInclude(v => v.Employee).ToList());
@@ -98,7 +98,7 @@ public class QueryShapeTests(ITestOutputHelper output)
     }
 }
 
-/// <summary>Mismo modelo, pero Employee auto-incluye sus vacaciones (protegidas).</summary>
+/// <summary>Same model, but Employee auto-includes its (protected) vacations.</summary>
 public class AutoIncludeDb(DbContextOptions<TestDb> o, IAccessContext a, AccessOptions ao) : TestDb(o, a, ao)
 {
     protected override void OnModelCreating(ModelBuilder b)

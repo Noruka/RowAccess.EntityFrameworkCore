@@ -15,9 +15,9 @@ namespace RowAccess.EntityFrameworkCore.Tests
             using var inA = env.As("ana", TestEnv.WorkspaceA.ToString());
             using var inB = env.As("ana", TestEnv.WorkspaceB.ToString());
             Assert.Equal(new[] { "A1", "A2" }, inA.Documents.ApplyAccessFilter().OrderBy(d => d.Id).Select(d => d.Title).ToList().ToArray());
-            Assert.Empty(inB.Documents.ApplyAccessFilter().Select(d => d.Title).ToList()); // otro contexto, sin grants
+            Assert.Empty(inB.Documents.ApplyAccessFilter().Select(d => d.Title).ToList()); // another context, no grants
 
-            using var bad = env.As("ana", "no-es-un-guid");
+            using var bad = env.As("ana", "not-a-guid");
             Assert.Throws<AccessControlException>(() => bad.Documents.ApplyAccessFilter().Select(d => d.Id).ToList());
         }
 
@@ -26,7 +26,7 @@ namespace RowAccess.EntityFrameworkCore.Tests
         {
             using var env = new TestEnv();
             Assert.Equal("document", env.Options.EntityName<Document>());
-            // Un grant con el nombre del tipo CLR no vale: el contrato es el nombre configurado.
+            // A grant with the CLR type name does not apply: the contract is the configured name.
             env.AddGrants(AccessGrant.Create("u:bea", TestEnv.WorkspaceA.ToString(), "documents.read", nameof(Document), AccessRule.All()));
             using var bea = env.As("bea", TestEnv.WorkspaceA.ToString());
             Assert.Empty(bea.Documents.ApplyAccessFilter().Select(d => d.Id).ToList());
@@ -37,7 +37,7 @@ namespace RowAccess.EntityFrameworkCore.Tests
         {
             var options = new AccessOptions().Entity<Vacation>(e => e.Permission("vacations.read"));
             Assert.Throws<InvalidOperationException>(() => options.Entity<Other.Vacation>(e => e.Permission("x")));
-            options.Entity<Other.Vacation>("other-vacation", e => e.Permission("x")); // con nombre propio, sí
+            options.Entity<Other.Vacation>("other-vacation", e => e.Permission("x")); // with its own name, it works
         }
 
         [Fact]
@@ -52,19 +52,19 @@ namespace RowAccess.EntityFrameworkCore.Tests
             var sql = Q(luis).ToQueryString();
             output.WriteLine(sql);
             var body = TestProvider.SqlBody(sql);
-            Assert.DoesNotContain("json_each", body);   // ya no se fuerza el modo JSON
+            Assert.DoesNotContain("json_each", body);   // the JSON mode is no longer forced
             Assert.DoesNotContain("JSON_TABLE", body);
-            // MySQL (fork Microting 10.0.x): sin UseParameterizedCollectionMode(MultipleParameters) incrusta la lista como
-            // constantes IN (1, 3, 4). TestProvider lo configura, como se recomienda en el README.
-            Assert.DoesNotMatch(@"\b3\b", body); // los valores van como parámetros, no como literales
-            if (TestProvider.Name is "sqlite" or "sqlserver" or "mysql") Assert.Contains("IN (@", body); // EF10: un parámetro por valor
-            if (TestProvider.Name == "postgres") Assert.Contains("= ANY (@", body);      // Npgsql: array nativo
+            // MySQL (Microting fork 10.0.x) inlines the list as constants IN (1, 3, 4) unless
+            // UseParameterizedCollectionMode(MultipleParameters) is set. TestProvider sets it, as the README recommends.
+            Assert.DoesNotMatch(@"\b3\b", body); // values are parameters, not literals
+            if (TestProvider.Name is "sqlite" or "sqlserver" or "mysql") Assert.Contains("IN (@", body); // EF 10: one parameter per value
+            if (TestProvider.Name == "postgres") Assert.Contains("= ANY (@", body);      // Npgsql: native array
 
             var c0 = env.CompileCount;
             Assert.Equal(new[] { 1, 3, 4 }, Q(luis).ToList().ToArray());
             var c1 = env.CompileCount;
             Assert.Equal(new[] { 2, 3, 4 }, Q(mia).ToList().ToArray());
-            Assert.Equal(c1, env.CompileCount);         // valores distintos, misma compilación
+            Assert.Equal(c1, env.CompileCount);         // different values, same compiled query
             Assert.Equal(1, c1 - c0);
         }
     }
