@@ -1,7 +1,29 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <!--
+    The EF Core version the tests run against. The library itself is always compiled against its minimum supported
+    version (see src/RowAccess.EntityFrameworkCore), so overriding these properties runs the shipped binary on a newer
+    EF Core, which is what applications do when they upgrade. See CONTRIBUTING.md, "Validating a new EF Core version".
+
+      dotnet test RowAccess.EntityFrameworkCore.slnx -p:EfCoreVersion=11.0.0
+
+    EfCoreVersion       Microsoft.EntityFrameworkCore, .Relational, .Sqlite and .SqlServer (default 10.0.*).
+    TestTargetFramework Target framework of the test project (default net{major of EfCoreVersion}.0).
+    NpgsqlVersion       Npgsql.EntityFrameworkCore.PostgreSQL (default {major}.*).
+    MySqlVersion        Microting.EntityFrameworkCore.MySql (default {major}.*).
+    AspNetCoreVersion   Microsoft.AspNetCore.TestHost (default {major}.*).
+  -->
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <EfCoreVersion Condition="'$(EfCoreVersion)' == ''">10.0.*</EfCoreVersion>
+    <EfCoreMajor>$(EfCoreVersion.Substring(0, $(EfCoreVersion.IndexOf('.'))))</EfCoreMajor>
+    <TestTargetFramework Condition="'$(TestTargetFramework)' == ''">net$(EfCoreMajor).0</TestTargetFramework>
+    <NpgsqlVersion Condition="'$(NpgsqlVersion)' == ''">$(EfCoreMajor).*</NpgsqlVersion>
+    <MySqlVersion Condition="'$(MySqlVersion)' == ''">$(EfCoreMajor).*</MySqlVersion>
+    <AspNetCoreVersion Condition="'$(AspNetCoreVersion)' == ''">$(EfCoreMajor).*</AspNetCoreVersion>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <TargetFramework>$(TestTargetFramework)</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
@@ -10,18 +32,27 @@
   <ItemGroup>
     <PackageReference Include="coverlet.collector" Version="6.0.4" />
     <PackageReference Include="JsonSchema.Net" Version="9.7.0" />
-    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="10.*" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.*" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.*" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="$(AspNetCoreVersion)" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="$(EfCoreVersion)" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="$(EfCoreVersion)" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="$(EfCoreVersion)" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="$(EfCoreVersion)" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
-    <PackageReference Include="Microting.EntityFrameworkCore.MySql" Version="10.*" />
-    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.*" />
+    <PackageReference Include="Microting.EntityFrameworkCore.MySql" Version="$(MySqlVersion)" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="$(NpgsqlVersion)" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
   </ItemGroup>
 
   <ItemGroup>
     <None Include="..\..\schema\access-rule.schema.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>EfCoreVersion</_Parameter1>
+      <_Parameter2>$(EfCoreVersion)</_Parameter2>
+    </AssemblyAttribute>
   </ItemGroup>
 
   <ItemGroup>

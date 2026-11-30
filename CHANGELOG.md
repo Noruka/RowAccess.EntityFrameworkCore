@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `EfCoreCompatibilityTests`, which fail with a clear message when an EF Core version changes the internal APIs the automatic filter and compiled queries build on.
+- The test project takes the EF Core version as an MSBuild property (`-p:EfCoreVersion=...`) to validate new EF Core versions; see CONTRIBUTING.
+
 ## [10.0.0-preview.2] - 2026-11-30
 
 ### Added
