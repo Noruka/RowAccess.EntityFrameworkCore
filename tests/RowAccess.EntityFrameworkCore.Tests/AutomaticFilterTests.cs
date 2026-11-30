@@ -171,6 +171,18 @@ public class AutomaticFilterTests
     }
 
     [Fact]
+    public void Query_syntax_join_filters_both_sides()
+    {
+        using var env = new TestEnv(automatic: true);
+        using var ana = env.As("ana", "1");
+        var rows = (from v in ana.Vacations
+                    join e in ana.Employees on v.EmployeeId equals e.Id
+                    where v.Id > 0
+                    select new { v.Id, e.Name }).ToList();
+        Assert.Equal(new[] { 1, 2 }, rows.Select(r => r.Id).Order());
+    }
+
+    [Fact]
     public void Navigations_are_filtered_with_the_target_rules()
     {
         using var env = new TestEnv(automatic: true);

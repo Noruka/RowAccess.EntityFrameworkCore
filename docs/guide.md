@@ -180,7 +180,7 @@ var rows = await db.Vacations.ApplyAccessFilter()
 
 - **References** become `CASE WHEN <target filter> THEN <value> END`, in projections and also in `Where` and `OrderBy`, so the filter cannot be used as an oracle.
 - **Collections** are filtered: `e.Vacations` becomes `e.Vacations.Where(<filter>)`, including `Count`, `Any`, `Select` and `Include`.
-- `Include`, `ThenInclude`, `Join`, `GroupJoin`, `LeftJoin`, `RightJoin` and `GroupBy` are supported.
+- `Include`, `ThenInclude`, `Join`, `GroupJoin`, `LeftJoin`, `RightJoin` and `GroupBy` are supported, in method syntax and in query syntax (`from ... join ... where ... select`).
 - The library's own filter is never rewritten: a scope path such as `v => v.Employee.DepartmentId` is not affected by the rules of `Employee`.
 - Foreign keys are columns of the source: `v.EmployeeId` is visible, `v.Employee.Id` is not if the employee is hidden.
 
@@ -226,6 +226,10 @@ Per entity, a handler can decide, including a custom predicate that goes to SQL:
 ```
 
 `Throw` raises `AccessContextMissingException`.
+
+A missing identity never widens access beyond the context binding. For an entity with `BindContext`, the `NoSubject`
+decision (`Filter` or `Allow`) is combined with the active contexts, so an anonymous caller in company 1 only sees the public
+rows of company 1. If there is no context either, the `NoContext` decision is applied as well (by default, `Deny`).
 
 ## Bypass and IgnoreAccessFilter
 
