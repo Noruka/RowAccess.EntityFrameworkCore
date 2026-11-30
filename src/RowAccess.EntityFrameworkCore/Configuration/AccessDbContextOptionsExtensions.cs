@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Query;
+using Microsoft.EntityFrameworkCore.Query.Internal;
 
 namespace RowAccess.EntityFrameworkCore;
 
@@ -19,7 +20,8 @@ public static class AccessDbContextOptionsExtensions
     /// With this registration <c>db.Orders</c> is filtered as if it were <c>db.Orders.ApplyAccessFilter()</c>. Use
     /// <c>IgnoreAccessFilter()</c> to skip the filter (authorized through <see cref="AccessOptions.CanIgnoreAccessFilter"/>)
     /// and <c>ApplyAccessFilter(action)</c> to filter with the rules of another action. Registering only the interceptors
-    /// keeps the explicit mode, where reading a protected entity without <c>ApplyAccessFilter()</c> throws.
+    /// keeps the explicit mode, where reading a protected entity without <c>ApplyAccessFilter()</c> throws. Compiled queries
+    /// (<c>EF.CompileQuery</c>) on protected entities follow <see cref="AccessOptions.CompiledQueries"/>.
     /// </remarks>
     /// <example>
     /// <code>optionsBuilder.UseSqlServer(connectionString).UseRowAccess(accessOptions);</code>
@@ -47,9 +49,12 @@ public static class AccessDbContextOptionsExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(queryInterceptor);
         ArgumentNullException.ThrowIfNull(saveChangesInterceptor);
+#pragma warning disable EF1001 // IQueryCompiler is an internal EF Core API.
         return builder
             .AddInterceptors(queryInterceptor, saveChangesInterceptor)
-            .ReplaceService<IAsyncQueryProvider, AccessQueryProvider>();
+            .ReplaceService<IAsyncQueryProvider, AccessQueryProvider>()
+            .ReplaceService<IQueryCompiler, AccessQueryCompiler>();
+#pragma warning restore EF1001
     }
 
     /// <summary>
