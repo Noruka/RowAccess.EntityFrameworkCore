@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [10.0.0-preview.2] - 2026-11-30
+
 ### Added
 
 - `AddRowAccess<TDbContext>()`: one registration with defaults (configuration classes from the DbContext assembly, interceptors through `ConfigureDbContext`, claims subject, EF grant store, 403 for contexts without grants, validation at startup).
@@ -20,7 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `UseRowAccess(AccessOptions)` on `DbContextOptionsBuilder`, and `AccessQueryProvider`: the access filter is applied automatically to every query on a protected entity, including `FromSql` roots, queries captured in lambdas, `Find` and the source of `ExecuteUpdate` / `ExecuteDelete` (with the rules of their action). `IgnoreAccessFilter()` is the audited way to skip it and `ApplyAccessFilter(action)` still applies the rules of a specific action.
 - Diagnostics with the standard .NET APIs: source-generated `ILogger` messages with stable ids (`RowAccessEventIds`), metrics on the `RowAccess.EntityFrameworkCore` meter and activities on the `RowAccess.EntityFrameworkCore` activity source, named after the OpenTelemetry conventions. `RowAccessDiagnostics` holds the names. Nothing is recorded without listeners.
 - Benchmarks on SQLite, SQL Server and PostgreSQL: reads, first compilation, grant count, grant loading, `SaveChanges` and diagnostics overhead. Results in `docs/performance.md`.
-- `AccessOptions.CompiledQueries` (`CompiledQueryBehavior`): compiled queries (`EF.CompileQuery`, `EF.CompileAsyncQuery`) on protected entities throw by default; `Filter` runs them with the current subject's filter, and `AllowUnfiltered` runs them without access control and reports each execution with `AccessDecisions.CompiledUnfiltered`. `UseRowAccess` now also replaces EF Core's `QueryCompiler` (`AccessQueryCompiler`).
+- `AccessOptions.CompiledQueries` (`CompiledQueryBehavior`) for compiled queries (`EF.CompileQuery`, `EF.CompileAsyncQuery`) on protected entities: `Filter` (default) runs them with the current subject's filter, `Throw` rejects them, and `AllowUnfiltered` runs them without access control and reports each execution with `AccessDecisions.CompiledUnfiltered`. `UseRowAccess` now also replaces EF Core's `QueryCompiler` (`AccessQueryCompiler`).
 
 ### Changed
 
@@ -28,6 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `IAccessDbContext` is optional when the DbContext is registered with `AddDbContext`: the access context comes from the request scope.
 - `SaveChanges` validation now also runs for DbContexts that do not implement `IAccessDbContext`; without an access context, writes to protected entities are denied.
 - `UseRowAccess(IServiceProvider)` and `AddRowAccess<TDbContext>()` in `RowAccess.EntityFrameworkCore.AspNetCore` now enable the automatic filter. Register the interceptors with `AddInterceptors` to keep the explicit mode.
+- **Behaviour change:** with `UseRowAccess` (and `AddRowAccess<TDbContext>()`), compiled queries on protected entities no longer throw `UnguardedQueryException`: they are filtered with the current subject's rules, as if they had not been compiled. Set `AccessOptions.CompiledQueries = CompiledQueryBehavior.Throw` to keep rejecting them. In explicit mode (interceptors only) they still throw.
 
 ### Fixed
 
@@ -59,5 +62,6 @@ First public preview.
 - DbContext pooling support with `IPoolableAccessDbContext` and `AccessDbContextFactory<TContext>`.
 - `RowAccess.EntityFrameworkCore.AspNetCore`: `AddRowAccess`, `UseRowAccess` middleware, subject and context resolvers, EF Core grant store and `HybridCache` grant caching with tenant partitioning.
 
-[Unreleased]: https://github.com/Noruka/RowAccess.EntityFrameworkCore/compare/v10.0.0-preview.1...HEAD
+[Unreleased]: https://github.com/Noruka/RowAccess.EntityFrameworkCore/compare/v10.0.0-preview.2...HEAD
+[10.0.0-preview.2]: https://github.com/Noruka/RowAccess.EntityFrameworkCore/compare/v10.0.0-preview.1...v10.0.0-preview.2
 [10.0.0-preview.1]: https://github.com/Noruka/RowAccess.EntityFrameworkCore/releases/tag/v10.0.0-preview.1
