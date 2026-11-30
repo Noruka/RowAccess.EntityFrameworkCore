@@ -109,6 +109,15 @@ public sealed class AccessQueryCompiler : QueryCompiler
                     {
                         current.Events.RaiseAfter(new AfterAccessFilterArgs(
                             type, access, AccessDecisions.CompiledUnfiltered, null, [], null, AccessAction.Read));
+                        if (RowAccessTelemetry.FilterDecisions.Enabled)
+                        {
+                            RowAccessTelemetry.FilterDecisions.Add(
+                                1,
+                                new KeyValuePair<string, object?>(RowAccessTelemetry.EntityTag, current.GetConfig(type)?.Name ?? type.Name),
+                                new KeyValuePair<string, object?>(RowAccessTelemetry.ActionTag, RowAccessTelemetry.ActionName(AccessAction.Read)),
+                                new KeyValuePair<string, object?>(RowAccessTelemetry.DecisionTag, RowAccessTelemetry.DecisionName(AccessDecisions.CompiledUnfiltered)),
+                                new KeyValuePair<string, object?>(RowAccessTelemetry.NavigationTag, false));
+                        }
                     }
 
                     return executor(queryContext);

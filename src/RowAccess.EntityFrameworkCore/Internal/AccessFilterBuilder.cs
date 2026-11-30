@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace RowAccess.EntityFrameworkCore;
 
@@ -30,6 +32,48 @@ internal static class AccessFilterBuilder
         bool ignore = false)
         where T : class
     {
+        var logger = RowAccessLog.For(db);
+        var start = RowAccessTelemetry.FilterDuration.Enabled ? Stopwatch.GetTimestamp() : 0;
+        using var activity = RowAccessTelemetry.Source.StartActivity("rowaccess.filter");
+        try
+        {
+            var (filtered, entity, decision) = ApplyCore(query, db, access, options, action, ignore, logger);
+            if (activity is { IsAllDataRequested: true })
+            {
+                activity.SetTag(RowAccessTelemetry.EntityTag, entity);
+                activity.SetTag(RowAccessTelemetry.ActionTag, RowAccessTelemetry.ActionName(action));
+                activity.SetTag(RowAccessTelemetry.DecisionTag, RowAccessTelemetry.DecisionName(decision));
+            }
+
+            if (start != 0)
+            {
+                RowAccessTelemetry.FilterDuration.Record(
+                    RowAccessTelemetry.ElapsedSeconds(start),
+                    new KeyValuePair<string, object?>(RowAccessTelemetry.EntityTag, entity),
+                    new KeyValuePair<string, object?>(RowAccessTelemetry.ActionTag, RowAccessTelemetry.ActionName(action)));
+            }
+
+            return filtered;
+        }
+        catch (AccessControlException ex)
+        {
+            activity?.SetStatus(ActivityStatusCode.Error, ex.GetType().Name);
+            activity?.SetTag(RowAccessTelemetry.ErrorTypeTag, ex.GetType().FullName);
+            RowAccessTelemetry.QueryRejected(ex, logger);
+            throw;
+        }
+    }
+
+    private static (IQueryable<T> Query, string Entity, string Decision) ApplyCore<T>(
+        IQueryable<T> query,
+        DbContext db,
+        IAccessContext access,
+        AccessOptions options,
+        AccessAction action,
+        bool ignore,
+        ILogger logger)
+        where T : class
+    {
         var realAccess = access;
         if (ignore)
         {
@@ -48,7 +92,7 @@ internal static class AccessFilterBuilder
             AccessAction.Delete => AccessMarkers.GuardDeleteMethod,
             _ => throw new ArgumentException("Create does not filter queries; it is checked in SaveChanges.", nameof(action)),
         };
-        if (options.GetConfig(typeof(T)) is null)
+        if (options.GetConfig(typeof(T)) is not { } config)
         {
             throw new InvalidOperationException($"{typeof(T).Name} is not protected: register it with AccessOptions.Entity<T>() or mark it with [RowAccess].");
         }
@@ -63,7 +107,7 @@ internal static class AccessFilterBuilder
 
             // When ignoring, each navigation target needs its own permission to be ignored.
             var navAccess = ignore && !options.CanIgnoreAccessFilter(realAccess, target) ? realAccess : access;
-            var (navBody, _, navDenied) = Build(target, n, db, navAccess, options, navigatedFrom: typeof(T), AccessAction.Read);
+            var (navBody, _, navDenied) = Build(target, n, db, navAccess, options, navigatedFrom: typeof(T), AccessAction.Read, logger);
 
             // Unrestricted targets are registered too; otherwise navigating to them would fail as unguarded.
             var predicate = Expression.Lambda(navBody ?? Expression.Constant(true), n);
@@ -76,7 +120,7 @@ internal static class AccessFilterBuilder
 
         var navLambda = Expression.Lambda<Func<T, object?>>(Expression.NewArrayInit(typeof(object), navItems), x);
 
-        var (body, _, denied) = Build(typeof(T), x, db, access, options, navigatedFrom: null, action);
+        var (body, decision, denied) = Build(typeof(T), x, db, access, options, navigatedFrom: null, action, logger);
         var source = body is null
             ? query.Expression
             : Expression.Call(
@@ -89,7 +133,7 @@ internal static class AccessFilterBuilder
             source,
             Expression.Quote(DeniedLambda(typeof(T), x, denied)),
             Expression.Quote(navLambda));
-        return query.Provider.CreateQuery<T>(guardCall);
+        return (query.Provider.CreateQuery<T>(guardCall), config.Name, decision);
     }
 
     /// <summary>
@@ -150,10 +194,11 @@ internal static class AccessFilterBuilder
         DbContext db,
         IAccessContext access,
         AccessOptions options,
-        AccessAction action)
+        AccessAction action,
+        ILogger logger)
     {
         var x = Expression.Parameter(entityType, "x");
-        var (body, decision, _) = Build(entityType, x, db, access, options, navigatedFrom: null, action);
+        var (body, decision, _) = Build(entityType, x, db, access, options, navigatedFrom: null, action, logger);
         return (body is null ? null : Expression.Lambda(body, x), decision);
     }
 
@@ -182,7 +227,8 @@ internal static class AccessFilterBuilder
         IAccessContext access,
         AccessOptions options,
         Type? navigatedFrom,
-        AccessAction action)
+        AccessAction action,
+        ILogger logger)
     {
         var config = options.GetConfig(entityType)!;
         var before = new BeforeAccessFilterArgs(entityType, access, navigatedFrom, action);
@@ -244,6 +290,7 @@ internal static class AccessFilterBuilder
         }
 
         options.Events.RaiseAfter(new AfterAccessFilterArgs(entityType, access, decision, body, denied, navigatedFrom, action));
+        Report(logger, config.Name, action, decision, denied.Length, navigatedFrom);
         return (body, decision, denied);
 
         (Expression?, string) Missing(MissingReason reason)
@@ -330,6 +377,28 @@ internal static class AccessFilterBuilder
             .ToArray();
         var body = parts.Any(p => p is null) ? null : parts.Aggregate((a, b) => Expression.OrElse(a!, b!));
         return (body, AccessDecisions.Rules, denied);
+    }
+
+    private static void Report(ILogger logger, string entity, AccessAction action, string decision, int deniedColumns, Type? navigatedFrom)
+    {
+        if (RowAccessTelemetry.FilterDecisions.Enabled)
+        {
+            RowAccessTelemetry.FilterDecisions.Add(
+                1,
+                new KeyValuePair<string, object?>(RowAccessTelemetry.EntityTag, entity),
+                new KeyValuePair<string, object?>(RowAccessTelemetry.ActionTag, RowAccessTelemetry.ActionName(action)),
+                new KeyValuePair<string, object?>(RowAccessTelemetry.DecisionTag, RowAccessTelemetry.DecisionName(decision)),
+                new KeyValuePair<string, object?>(RowAccessTelemetry.NavigationTag, navigatedFrom is not null));
+        }
+
+        if (navigatedFrom is null)
+        {
+            RowAccessLog.FilterBuilt(logger, entity, action, decision, deniedColumns);
+        }
+        else
+        {
+            RowAccessLog.NavigationFilterBuilt(logger, entity, action, navigatedFrom.Name, decision, deniedColumns);
+        }
     }
 
     private static MissingDecision FromBehavior(MissingIdentityBehavior behavior) => behavior switch

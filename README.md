@@ -177,6 +177,8 @@ await context.LoadGrantsAsync(new EfAccessGrantStore(db));
 ## Learn more
 
 - [Usage guide](https://github.com/Noruka/RowAccess.EntityFrameworkCore/blob/master/docs/guide.md): rules, contexts, actions and writes, navigations, columns, missing identity, events, grant administration, pooling and provider notes.
+- [Diagnostics](https://github.com/Noruka/RowAccess.EntityFrameworkCore/blob/master/docs/diagnostics.md): logs, metrics and traces (OpenTelemetry).
+- [Performance](https://github.com/Noruka/RowAccess.EntityFrameworkCore/blob/master/docs/performance.md): benchmark results on SQLite, SQL Server and PostgreSQL.
 - [Architecture](https://github.com/Noruka/RowAccess.EntityFrameworkCore/blob/master/docs/architecture.md): how the filter and interceptors work, and the known limitations.
 - [Design decisions](https://github.com/Noruka/RowAccess.EntityFrameworkCore/blob/master/docs/design-decisions.md): what was chosen, what was rejected and why.
 - [Rule JSON Schema](https://github.com/Noruka/RowAccess.EntityFrameworkCore/blob/master/schema/access-rule.schema.json), also shipped inside the NuGet package under `schema/`.
@@ -239,6 +241,8 @@ On Windows PowerShell, set the variable with `$env:ROWACCESS_PROVIDER = "postgre
 ```bash
 dotnet run -c Release --project benchmarks/RowAccess.EntityFrameworkCore.Benchmarks -- --filter '*'
 ```
+
+The suite runs on SQLite, SQL Server and PostgreSQL. See [Performance](docs/performance.md) for the results and how to start the databases.
 
 ### Packing locally
 

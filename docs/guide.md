@@ -323,6 +323,8 @@ access.Events.OnAfterAccessFilter += e =>
 
 The Before event can add predicates or bypass the filter. The After event reports the decision (one of the `AccessDecisions` constants), the final predicate and the denied columns, and `NavigatedFrom` when the entity was reached through a navigation. Use it for auditing and diagnostics.
 
+For logs, metrics and traces through `ILogger`, `Meter` and `ActivitySource` (OpenTelemetry), see [Diagnostics](diagnostics.md). They need no code.
+
 ## Managing grants
 
 `IAccessGrantAdmin` changes grants. `EfAccessGrantAdmin` works on the `AccessGrant` table of your `DbContext`; map it like any other entity:
