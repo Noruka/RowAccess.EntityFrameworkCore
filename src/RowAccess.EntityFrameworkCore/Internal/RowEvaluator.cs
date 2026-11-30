@@ -33,10 +33,14 @@ internal static class RowEvaluator
     /// <summary>The maximum number of values per batched subquery, to stay within provider parameter limits.</summary>
     private const int BatchSize = 500;
 
+    /// <summary>The maximum number of existence checks per query when they cannot be merged into one <c>IN</c>.</summary>
+    private const int ExistsBatchSize = 100;
+
     /// <summary>
     /// Evaluates the predicate against the current values of several entries. Navigations with the same foreign key and
     /// identical subqueries run once, and scope subqueries that only differ in the value they compare
-    /// (<c>Any(s =&gt; ... &amp;&amp; s.Value == v)</c>) run as one query per batch of values.
+    /// (<c>Any(s =&gt; ... &amp;&amp; s.Value == v)</c>) run as one query per batch of values. Other existence checks on the same
+    /// source run as columns of one query.
     /// </summary>
     public static async ValueTask<bool[]> MatchesManyAsync(DbContext db, IReadOnlyList<EntityEntry> entries, LambdaExpression predicate,
         bool isAsync, CancellationToken ct)
@@ -137,6 +141,33 @@ internal static class RowEvaluator
             }
         }
 
+        // Existence checks over the same source (scopes compared on strings, decimals, dates...) run together, each one
+        // exactly as written, as columns of one query.
+        var groups = singles.Keys.Where(IsAny)
+            .GroupBy(q => ((MethodCallExpression)q).Arguments[0], ExpressionEqualityComparer.Instance)
+            .Where(g => g.Skip(1).Any())
+            .ToList();
+        foreach (var group in groups)
+        {
+            foreach (var chunk in group.Chunk(ExistsBatchSize))
+            {
+                if (await AnyManyAsync(db, group.Key, chunk, isAsync, ct).ConfigureAwait(false) is not { } answers)
+                {
+                    break;
+                }
+
+                for (var i = 0; i < chunk.Length; i++)
+                {
+                    foreach (var slot in singles[chunk[i]])
+                    {
+                        results[slot] = Expression.Constant(answers[i], typeof(bool));
+                    }
+
+                    singles.Remove(chunk[i]);
+                }
+            }
+        }
+
         foreach (var (query, slots) in singles)
         {
             var type = slots[0].Type;
@@ -148,6 +179,35 @@ internal static class RowEvaluator
         }
 
         return results;
+    }
+
+    private static bool IsAny(Expression query)
+        => query is MethodCallExpression { Method: { Name: nameof(Queryable.Any), IsGenericMethod: true } m }
+           && m.DeclaringType == typeof(Queryable);
+
+    /// <summary>
+    /// Runs several <c>source.Any(...)</c> checks as <c>source.OrderBy(key).Select(_ =&gt; new[] { check1, check2, ... })
+    /// .FirstOrDefault()</c>. Each check is the original expression, so the database compares values (collation,
+    /// precision, padding) exactly as it would in the query of one row. An empty source means that every check is false.
+    /// Returns null when the source is not an entity with a key (the order avoids EF's warning on First without OrderBy).
+    /// </summary>
+    private static async ValueTask<bool[]?> AnyManyAsync(DbContext db, Expression source, Expression[] checks, bool isAsync,
+        CancellationToken ct)
+    {
+        var elementType = ((MethodCallExpression)checks[0]).Method.GetGenericArguments()[0];
+        if (db.Model.FindEntityType(elementType)?.FindPrimaryKey()?.Properties[0] is not { PropertyInfo: { } keyProperty })
+        {
+            return null;
+        }
+
+        var row = Expression.Parameter(elementType, "_");
+        var ordered = Expression.Call(typeof(Queryable), nameof(Queryable.OrderBy), [elementType, keyProperty.PropertyType], source,
+            Expression.Quote(Expression.Lambda(Expression.Property(row, keyProperty), row)));
+        var select = Expression.Call(typeof(Queryable), nameof(Queryable.Select), [elementType, typeof(bool[])], ordered,
+            Expression.Quote(Expression.Lambda(Expression.NewArrayInit(typeof(bool), checks), row)));
+        var first = Expression.Call(FirstOrDefaultMethod.MakeGenericMethod(typeof(bool[])), select);
+        var answers = (bool[]?)await QueryExec.Scalar(db, first, typeof(bool[]), isAsync, ct).ConfigureAwait(false);
+        return answers ?? new bool[checks.Length];
     }
 
     /// <summary>Returns <c>k =&gt; k.Key1 == v1 &amp;&amp; ...</c> with the values of the entry.</summary>
@@ -294,8 +354,9 @@ internal static class RowEvaluator
     /// <summary>
     /// Subqueries <c>source.Any(s =&gt; c1 &amp;&amp; ... &amp;&amp; s.Member == constant)</c> that only differ in the constant, such as the
     /// scope check of many new rows. They run as <c>source.Where(s =&gt; c1 &amp;&amp; ... &amp;&amp; values.Contains(s.Member)).Select(s =&gt;
-    /// s.Member).Distinct()</c>. Only key-like types (integers, enums, Guid, bool) are batched, because the database compares
-    /// strings, decimals or dates by its own rules and the answer must match the per-row query exactly.
+    /// s.Member).Distinct()</c>. Only key-like types (integers, enums, Guid, bool) are batched here, because the database compares
+    /// strings, decimals or dates by its own rules and matching the returned values in memory would not always give the
+    /// answer of the per-row query; those checks run together in <see cref="AnyManyAsync"/> instead.
     /// </summary>
     private sealed class Batch
     {

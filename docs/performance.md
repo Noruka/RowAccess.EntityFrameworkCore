@@ -110,7 +110,20 @@ The cached cost grows with the number of grants because HybridCache deserializes
 An update needs one extra round trip for the stored rows (batched, 500 keys per query). A values rule is then checked in memory. A scope rule, or a rule that reads a navigation, needs the database for the new values:
 
 - A navigation (`v.Employee.DepartmentId`) is read once per distinct foreign key.
-- A scope check `Any(s => ... && s.Value == v)` that only differs in `v` runs as one query per 500 distinct values: `Where(s => ... && values.Contains(s.Value)).Select(s => s.Value).Distinct()`. Only key-like types (integers, enums, `Guid`, `bool`) are batched, because the database compares strings, decimals and dates by its own rules (collation, precision) and the result must be the same as the query of one row. Other subqueries run once per distinct query.
+- A scope check `Any(s => ... && s.Value == v)` on a key-like type (integers, enums, `Guid`, `bool`) that only differs in `v` runs as one query per 500 distinct values: `Where(s => ... && values.Contains(s.Value)).Select(s => s.Value).Distinct()`. Matching the returned values in memory is only exact for these types.
+- Other existence checks on the same source, such as scopes compared on strings, decimals or dates, run as columns of one query per 100 checks: `source.OrderBy(key).Select(_ => new[] { check1, check2, ... }).FirstOrDefault()`. Each column is the check of one row exactly as written, so the database applies the same rules as in the query of one row (collation, case, trailing spaces, precision). An empty source means that every check is false.
+- Other subqueries run once per distinct query.
+
+The scope compared on a string (a text code, 100 distinct codes per `SaveChanges`):
+
+| Operation | Provider | EF Core | RowAccess text scope | One query per distinct value (before) |
+|---|---|---:|---:|---:|
+| Insert 1 row | PostgreSQL | 1.52 ms | 2.51 ms | 2.43 ms |
+| Insert 1 row | SQL Server | 2.98 ms | 4.18 ms | 4.44 ms |
+| Insert 100 rows | PostgreSQL | 5.71 ms | 14.62 ms | 83.3 ms |
+| Insert 100 rows | SQL Server | 11.54 ms | 16.35 ms | 147.6 ms |
+
+The values are constants in these queries, as in the query of one row, so a new set of values compiles a new query (the benchmark repeats the same codes, so it measures the cached query). The integer scope stays cheaper (8.4 and 14.8 ms) because it needs one `IN` instead of one `EXISTS` per value.
 
 Two bottlenecks were found and fixed with these benchmarks. The new values were checked by compiling an expression for every row; interpreting it instead (`Compile(preferInterpretation: true)`) changed an update of 100 rows with a values rule from 40.5 to 7.6 ms on PostgreSQL and from 50.0 to 12.4 ms on SQL Server. And the scope checks ran one query per row; batching them changed an update of 100 rows with a scope rule from 85.2 to 9.2 ms on PostgreSQL and from 123.9 to 15.8 ms on SQL Server.
 
@@ -130,7 +143,7 @@ The difference without listeners is about one standard deviation; most of it is 
 
 1. **Cache grants in production** with `CacheGrants(...)`, with a partition when databases are per tenant.
 2. **Keep rule shapes few.** The number of compiled queries grows with the combinations of rule kinds and properties a subject can have, not with the number of subjects or values.
-3. **Prefer key-like scope values** (integers, `Guid`) when large `SaveChanges` are common: their checks are batched.
+3. **Prefer key-like scope values** (integers, `Guid`) when large `SaveChanges` are common: their checks become one `IN`. Checks on strings, decimals or dates are batched too, with one `EXISTS` per distinct value.
 
 ## Running the benchmarks
 

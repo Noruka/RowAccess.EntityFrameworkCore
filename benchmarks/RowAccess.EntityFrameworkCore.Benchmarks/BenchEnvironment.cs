@@ -31,6 +31,8 @@ public sealed class BenchEnvironment : IDisposable
     public const int Groups = 200;
     public const int Users = 1_000;
     public const int Tenant = 1;
+    public const int Codes = 1_000;
+    public const int CodesPerUser = 100;
 
     private static readonly string SqlServer = Environment.GetEnvironmentVariable("ROWACCESS_SQLSERVER")
         ?? "Server=localhost;User Id=sa;Password=Pass@word1;TrustServerCertificate=true;Database=rowaccess_bench";
@@ -52,9 +54,11 @@ public sealed class BenchEnvironment : IDisposable
 
         Access = new AccessOptions()
             .Scope<Member>("group", nameof(Member.UserId), nameof(Member.GroupId), nameof(Member.TenantId))
+            .Scope<CodeMember>("code", nameof(CodeMember.UserId), nameof(CodeMember.Code), nameof(CodeMember.TenantId))
             .Entity<Item>("item", e => e.Read(Permission).Update(UpdatePermission).Create(CreatePermission)
                 .BindContext(i => i.TenantId)
-                .Scope("group", i => i.GroupId));
+                .Scope("group", i => i.GroupId)
+                .Scope("code", i => i.Code));
 
         using var db = Create(Mode.Plain, Bypass());
         if (db.Database.EnsureCreated() || !db.Items.Any())
@@ -70,6 +74,9 @@ public sealed class BenchEnvironment : IDisposable
     public static AccessContext Bypass() => new() { Bypass = true };
 
     public static string User(int u) => "u" + u;
+
+    /// <summary>The text codes of a user (for the scope compared on a string).</summary>
+    public static string[] CodesOf(int u) => Enumerable.Range(0, CodesPerUser).Select(k => "C" + (u * 7 + k * 41) % Codes).ToArray();
 
     /// <summary>The ten owners a user may read with a Values rule. Different users get different values with the same shape.</summary>
     public static int[] OwnersOf(int u) => Enumerable.Range(0, 10).Select(k => (u * 13 + k * 197) % Owners + 1).ToArray();
@@ -134,6 +141,16 @@ public sealed class BenchEnvironment : IDisposable
             Id = u * 5 + k + 1,
             UserId = User(u),
             GroupId = (u * 7 + k * 41) % Groups + 1,
+            TenantId = Tenant,
+        })));
+        db.SaveChanges();
+
+        // Every user has a hundred text codes of the tenant (only the first ten users, to keep the seed small).
+        db.CodeMembers.AddRange(Enumerable.Range(0, 10).SelectMany(u => CodesOf(u).Distinct().Select((c, k) => new CodeMember
+        {
+            Id = u * CodesPerUser + k + 1,
+            UserId = User(u),
+            Code = c,
             TenantId = Tenant,
         })));
         db.SaveChanges();

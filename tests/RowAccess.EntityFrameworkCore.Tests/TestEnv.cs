@@ -23,6 +23,7 @@ public class Employee
     public int DepartmentId { get; set; }
     public string Name { get; set; } = "";
     public decimal Salary { get; set; }
+    public DateOnly HiredOn { get; set; }
     public List<Vacation> Vacations { get; set; } = new();
 }
 
@@ -34,6 +35,8 @@ public class Vacation
     public Employee Employee { get; set; } = null!;
     public string Reason { get; set; } = "";
     public bool IsPublic { get; set; }
+    public decimal Days { get; set; }
+    public DateOnly StartsOn { get; set; }
     public List<VacationNote> Notes { get; set; } = new();
 }
 
@@ -162,7 +165,7 @@ public sealed class TestEnv : IDisposable
         TestProvider.Use(ob, Conn, _database);
         ob.LogTo(m => { lock (_compileLog) _compileLog.Add(m); },
                    new[] { CoreEventId.QueryCompilationStarting, RelationalEventId.CommandExecuted }, LogLevel.Debug)
-            .ConfigureWarnings(w => w.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning));
+            .ConfigureWarnings(w => w.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning).Throw(CoreEventId.FirstWithoutOrderByAndFilterWarning));
         if (registerInterceptor)
         {
             Interceptor = new AccessQueryInterceptor(Options);
