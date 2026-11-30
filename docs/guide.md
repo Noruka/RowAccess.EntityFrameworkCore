@@ -432,8 +432,9 @@ When a partition is configured and cannot be resolved for a request, the store t
 RowAccess produces plain LINQ and works with any EF Core 10 provider that can translate it.
 
 - **SQLite, PostgreSQL, SQL Server**: no special configuration. PostgreSQL sends collections as a single array parameter (`= ANY (@p)`).
-- **MySQL**: the supported provider is `Microting.EntityFrameworkCore.MySql`, a fork of Pomelo for EF Core 10 (the official Pomelo provider has no EF Core 10 release yet). Use `UseParameterizedCollectionMode(ParameterTranslationMode.MultipleParameters)`. Without it, `Values` rules are inlined as constants and each set of values compiles its own query.
-- **SQL Server**: the whole test suite passes on SQL Server 2022.
+- **MySQL and MariaDB**: the supported provider is `Microting.EntityFrameworkCore.MySql`, a fork of Pomelo for EF Core 10 (the official Pomelo provider has no EF Core 10 release yet). Use `UseParameterizedCollectionMode(ParameterTranslationMode.MultipleParameters)`. Without it, `Values` rules are inlined as constants and each set of values compiles its own query.
+
+The [README](../README.md#database-providers) lists the database versions that have been verified.
 
 ## Limitations
 

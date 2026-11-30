@@ -6,7 +6,7 @@
 
 Row-level access control for EF Core 10+. You declare, per entity, which rows a subject (a user, a role or a machine client) may read, create, update or delete. RowAccess turns those rules into ordinary LINQ predicates that EF Core translates to SQL, so the database only returns the rows the caller is allowed to see. It does not depend on any specific database provider.
 
-> **Status: preview.** The public API may still change before 10.0.0. Feedback and bug reports are welcome.
+> **Status: release candidate.** The public API is frozen until 10.0.0, the first stable release. Feedback and bug reports are welcome.
 
 ## Why
 
@@ -26,9 +26,12 @@ Most applications end up with access checks spread across controllers and reposi
 - **Column denial**: hide columns from projections; when several rules apply, denied columns are merged.
 - **Hierarchies without denormalising** through named paths (`.Path(name, navigation)`).
 - **Explicit, authorised opt-out** with `IgnoreAccessFilter()`.
+- **Compiled queries**: `EF.CompileQuery` and `EF.CompileAsyncQuery` are filtered with the current subject's rules by default; they can also be rejected or, explicitly and audited, run unfiltered.
+- **Raw SQL**: `FromSql`, `FromSqlRaw` and `FromSqlInterpolated` roots are filtered as subqueries.
+- **Diagnostics**: logs (`ILogger`), metrics (`Meter`) and traces (`ActivitySource`) named after the OpenTelemetry conventions, with no cost when nobody listens.
 - **DbContext pooling** support.
 - **ASP.NET Core integration**: `AddRowAccess`, subject and context resolvers (claims, header, route), an EF Core grant store and `HybridCache` grant caching with tenant partitioning.
-- **Query cache friendly**: user-specific values are SQL parameters, so users whose rules have the same shape share one compiled query.
+- **Query cache friendly**: user-specific values are SQL parameters, so users whose rules have the same shape share one compiled query. Reads cost about the same as a hand-written filter ([benchmarks](https://github.com/Noruka/RowAccess.EntityFrameworkCore/blob/master/docs/performance.md)).
 
 ## Packages
 
@@ -176,7 +179,7 @@ await context.LoadGrantsAsync(new EfAccessGrantStore(db));
 
 ## Learn more
 
-- [Usage guide](https://github.com/Noruka/RowAccess.EntityFrameworkCore/blob/master/docs/guide.md): rules, contexts, actions and writes, navigations, columns, missing identity, events, grant administration, pooling and provider notes.
+- [Usage guide](https://github.com/Noruka/RowAccess.EntityFrameworkCore/blob/master/docs/guide.md): rules, contexts, actions and writes, navigations, columns, missing identity, automatic and explicit modes, compiled queries, raw SQL, events, grant administration, pooling and provider notes.
 - [Diagnostics](https://github.com/Noruka/RowAccess.EntityFrameworkCore/blob/master/docs/diagnostics.md): logs, metrics and traces (OpenTelemetry).
 - [Performance](https://github.com/Noruka/RowAccess.EntityFrameworkCore/blob/master/docs/performance.md): benchmark results on SQLite, SQL Server and PostgreSQL.
 - [Architecture](https://github.com/Noruka/RowAccess.EntityFrameworkCore/blob/master/docs/architecture.md): how the filter and interceptors work, and the known limitations.
@@ -185,24 +188,34 @@ await context.LoadGrantsAsync(new EfAccessGrantStore(db));
 
 ## Database providers
 
-RowAccess only produces LINQ, so it works with any EF Core 10 provider that can translate it. The test suite runs against:
+RowAccess only produces LINQ, so it works with any EF Core 10 provider that can translate it. These databases have been verified with EF Core 10:
 
-| Provider | Package | Status |
-|---|---|---|
-| SQLite | `Microsoft.EntityFrameworkCore.Sqlite` | Default for local runs |
-| PostgreSQL | `Npgsql.EntityFrameworkCore.PostgreSQL` | Verified |
-| SQL Server | `Microsoft.EntityFrameworkCore.SqlServer` | Verified on SQL Server 2022 |
-| MySQL | `Microting.EntityFrameworkCore.MySql` | Verified on MySQL 8 (see the note below) |
+| Database | Provider package | Test suite | End-to-end sample |
+|---|---|---|---|
+| SQLite | `Microsoft.EntityFrameworkCore.Sqlite` | Yes (default for local runs) | 65/65 requests |
+| SQL Server 2022 | `Microsoft.EntityFrameworkCore.SqlServer` | Yes | 65/65 requests |
+| PostgreSQL 17 | `Npgsql.EntityFrameworkCore.PostgreSQL` | Yes | 65/65 requests |
+| MySQL 8.4 | `Microting.EntityFrameworkCore.MySql` | Yes | 65/65 requests |
+| MariaDB 11.4 | `Microting.EntityFrameworkCore.MySql` | Yes | 65/65 requests |
 
-**MySQL:** the supported provider is `Microting.EntityFrameworkCore.MySql`, a fork of Pomelo that targets EF Core 10 (the official Pomelo provider has no EF Core 10 release yet). The test suite runs against it. Configure collections as parameters, otherwise `Values` rules are inlined as literals and every set of values compiles its own query:
+- **Test suite**: the xUnit suite of this repository (164 tests), passed in both the automatic and the explicit mode (see [Running the tests](#running-the-tests)).
+- **End-to-end sample**: with `10.0.0-preview.3`, a standalone ASP.NET Core Minimal API that consumes the NuGet package and exercises reads, writes, contexts, tenants with a partitioned grant cache, navigations, `Find`, `FromSql`, compiled queries, captured lambdas, query-syntax joins and invalid context headers through 65 HTTP requests with expected results. Every provider returned the same results as SQLite.
+
+Other providers have not been tested. A provider is likely to work if it translates `EXISTS` subqueries and `Contains` over a parameterized collection.
+
+**MySQL and MariaDB:** use `Microting.EntityFrameworkCore.MySql`, a fork of Pomelo that targets EF Core 10 (the official Pomelo provider has no EF Core 10 release yet). Configure collections as parameters, otherwise `Values` rules are inlined as literals and every set of values compiles its own query:
 
 ```csharp
 o.UseMySql(cs, version, my => my.UseParameterizedCollectionMode(ParameterTranslationMode.MultipleParameters));
 ```
 
+## EF Core versions
+
+The library is compiled against EF Core 10.0.0 and runs on any EF Core 10.0.x patch. The automatic filter and the compiled query support derive from two EF Core internal types (`EntityQueryProvider` and `QueryCompiler`, diagnostic `EF1001`). `EfCoreCompatibilityTests` pins down everything the library relies on, so a breaking change in a new EF Core version shows up as a failing test with a clear message instead of a silent change in behaviour. The suite has been run on EF Core 10.0.15 and 11.0.0. See [Validating a new EF Core version](https://github.com/Noruka/RowAccess.EntityFrameworkCore/blob/master/CONTRIBUTING.md#validating-a-new-ef-core-version).
+
 ## Building from source
 
-Prerequisites: the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). Docker is only needed to run the tests against PostgreSQL, MySQL or SQL Server.
+Prerequisites: the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). Docker is only needed to run the tests against PostgreSQL, MySQL, MariaDB or SQL Server.
 
 ```bash
 git clone https://github.com/Noruka/RowAccess.EntityFrameworkCore.git
@@ -227,6 +240,10 @@ ROWACCESS_PROVIDER=postgres dotnet test RowAccess.EntityFrameworkCore.slnx
 
 # MySQL
 docker run -d --name rowaccess-mysql -e MYSQL_ROOT_PASSWORD=my -p 3306:3306 mysql:8.4
+ROWACCESS_PROVIDER=mysql dotnet test RowAccess.EntityFrameworkCore.slnx
+
+# MariaDB (uses the MySQL settings)
+docker run -d --name rowaccess-mariadb -e MARIADB_ROOT_PASSWORD=my -p 3306:3306 mariadb:11.4
 ROWACCESS_PROVIDER=mysql dotnet test RowAccess.EntityFrameworkCore.slnx
 
 # SQL Server
@@ -262,11 +279,11 @@ dotnet pack src/RowAccess.EntityFrameworkCore.AspNetCore -c Release -o artifacts
 | `tests/RowAccess.EntityFrameworkCore.Tests` | xUnit tests over a sample domain (employees, departments and vacations across two companies). |
 | `benchmarks/RowAccess.EntityFrameworkCore.Benchmarks` | BenchmarkDotNet suite. |
 | `schema/access-rule.schema.json` | JSON Schema of the rule documents stored in grants. |
-| `docs/` | Usage guide, architecture and design decisions. |
+| `docs/` | Usage guide, diagnostics, performance, architecture and design decisions. |
 
 ## Versioning
 
-Package versions follow [Semantic Versioning](https://semver.org/) with the major version aligned with EF Core, as Microsoft does for its own EF Core packages: `10.x` targets EF Core 10. Pre-releases use suffixes such as `10.0.0-preview.2`. Changes are listed in the [changelog](https://github.com/Noruka/RowAccess.EntityFrameworkCore/blob/master/CHANGELOG.md).
+Package versions follow [Semantic Versioning](https://semver.org/) with the major version aligned with EF Core, as Microsoft does for its own EF Core packages: `10.x` targets EF Core 10. Pre-releases use suffixes such as `10.0.0-preview.3`. The first stable release will be `10.0.0`, not `1.0.0`. Changes are listed in the [changelog](https://github.com/Noruka/RowAccess.EntityFrameworkCore/blob/master/CHANGELOG.md).
 
 ## Contributing
 

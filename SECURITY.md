@@ -4,7 +4,7 @@ RowAccess.EntityFrameworkCore is an access control library, so a bug can expose 
 
 ## Supported versions
 
-The project is in preview. Only the latest published version receives security fixes.
+The project is a release candidate for 10.0.0. Only the latest published version receives security fixes.
 
 | Version | Supported |
 |---|---|
