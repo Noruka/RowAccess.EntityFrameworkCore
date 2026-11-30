@@ -23,6 +23,12 @@ public static class AccessDecisions
     /// <summary>The query used <c>IgnoreAccessFilter()</c>.</summary>
     public const string Ignored = "Ignored";
 
+    /// <summary>
+    /// A compiled query read the entity without any filter because <see cref="AccessOptions.CompiledQueries"/> is
+    /// <see cref="CompiledQueryBehavior.AllowUnfiltered"/>.
+    /// </summary>
+    public const string CompiledUnfiltered = "CompiledUnfiltered";
+
     /// <summary>The identity or context is missing and the rows are denied.</summary>
     public const string MissingDeny = "MissingDeny";
 

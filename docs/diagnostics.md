@@ -74,7 +74,7 @@ Tag values:
 
 - `rowaccess.entity`: the stable entity name (`vacation`).
 - `rowaccess.action`: `read`, `create`, `update` or `delete`.
-- `rowaccess.decision`: the `AccessDecisions` value in snake case: `rules`, `no_grants`, `action_disabled`, `bypass`, `event_bypass`, `ignored`, `missing_deny`, `missing_allow` or `missing_filter`.
+- `rowaccess.decision`: the `AccessDecisions` value in snake case: `rules`, `no_grants`, `action_disabled`, `bypass`, `event_bypass`, `ignored`, `missing_deny`, `missing_allow`, `missing_filter` or `compiled_unfiltered` (each execution of a compiled query allowed with `CompiledQueryBehavior.AllowUnfiltered`).
 - `rowaccess.navigation`: `true` when the entity was reached through a navigation.
 - `rowaccess.write.behavior`: `throw` or `skip`.
 - `error.type`: the full name of the exception type.

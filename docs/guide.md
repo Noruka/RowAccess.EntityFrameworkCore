@@ -267,7 +267,7 @@ builder.Services.AddRowAccess<AppDb>(...);                           // ASP.NET 
 - The filter is added before EF Core parameterizes and caches the query, exactly as `ApplyAccessFilter()` would: the shape of the rules is part of the cache key and their values are SQL parameters, so subjects never share rows, and subjects with rules of the same shape share one compiled query.
 - Queries captured in lambdas (`Where(v => db.Employees.Any(...))`, `db.Set<Employee>()`) are filtered with the same subject. `Find` and explicit loading are filtered too.
 - `ApplyAccessFilter(action)` and `IgnoreAccessFilter()` keep working and are not filtered again.
-- `EF.CompileQuery` / `EF.CompileAsyncQuery` cannot carry a per-subject filter and throw `UnguardedQueryException` on protected entities.
+- `EF.CompileQuery` / `EF.CompileAsyncQuery` on protected entities follow `AccessOptions.CompiledQueries` (see [Compiled queries](#compiled-queries)).
 - The provider derives from EF Core's `EntityQueryProvider`, an internal API (`EF1001`), and replaces `IAsyncQueryProvider` through `ReplaceService`. It does not work with `UseInternalServiceProvider`.
 
 Registering only the interceptors (`AddInterceptors(new AccessQueryInterceptor(access), new AccessSaveChangesInterceptor(access))`) keeps the explicit mode: querying a protected entity without `ApplyAccessFilter()` throws. In that mode you can expose pre-filtered sets from the `DbContext`:
@@ -275,6 +275,32 @@ Registering only the interceptors (`AddInterceptors(new AccessQueryInterceptor(a
 ```csharp
 public IQueryable<Vacation> VisibleVacations => Set<Vacation>().ApplyAccessFilter();
 ```
+
+### Compiled queries
+
+EF Core compiles `EF.CompileQuery` and `EF.CompileAsyncQuery` once and reuses the result for every `DbContext`, so a compiled query cannot carry the filter of each subject. `AccessOptions.CompiledQueries` decides what happens when one reads a protected entity, directly or through a navigation. Compiled queries on unprotected entities are not affected.
+
+| Value | Behavior |
+|---|---|
+| `Throw` (default) | Throws `UnguardedQueryException` when the query runs. |
+| `Filter` | Runs the query through the regular pipeline with the filter of the current subject, as if it had not been compiled. Safe, but it loses the benefit of compilation: on each execution EF Core extracts the parameters and looks the query up in its cache (it does not recompile it). |
+| `AllowUnfiltered` | Runs the query as compiled by EF Core, **without any access control**: every subject sees every row and column of the protected entities it reads. Each execution raises `OnAfterAccessFilter` with `AccessDecisions.CompiledUnfiltered` for each protected entity, so it can be audited. |
+
+```csharp
+var access = new AccessOptions { CompiledQueries = CompiledQueryBehavior.Filter };
+
+// Only for projects that already rely on compiled queries and accept the risk:
+access.CompiledQueries = CompiledQueryBehavior.AllowUnfiltered;
+access.Events.OnAfterAccessFilter += e =>
+{
+    if (e.Decision == AccessDecisions.CompiledUnfiltered)
+    {
+        logger.LogWarning("Unfiltered compiled query on {Entity} for {Subject}", e.EntityType.Name, e.Access.Subject?.Id);
+    }
+};
+```
+
+The option is a global setting. Prefer `Filter` when existing compiled queries must keep working; use `AllowUnfiltered` only when the compiled queries do not expose data the subject must not see. It only applies with `UseRowAccess` (or `AddRowAccess`): it replaces EF Core's `QueryCompiler`, an internal API (`EF1001`), overriding only `CreateCompiledQuery` and `CreateCompiledAsyncQuery`. With only the interceptors (explicit mode), compiled queries on protected entities always throw.
 
 ### Raw SQL
 

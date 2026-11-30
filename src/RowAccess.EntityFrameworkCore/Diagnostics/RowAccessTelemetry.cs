@@ -79,6 +79,7 @@ internal static class RowAccessTelemetry
         AccessDecisions.MissingDeny => "missing_deny",
         AccessDecisions.MissingAllow => "missing_allow",
         AccessDecisions.MissingFilter => "missing_filter",
+        AccessDecisions.CompiledUnfiltered => "compiled_unfiltered",
         _ => decision,
     };
 

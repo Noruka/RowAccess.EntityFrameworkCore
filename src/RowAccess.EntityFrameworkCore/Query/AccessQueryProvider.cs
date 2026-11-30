@@ -22,8 +22,9 @@ namespace RowAccess.EntityFrameworkCore;
 /// <para>
 /// Queries already marked by <c>ApplyAccessFilter(action)</c> or <c>IgnoreAccessFilter()</c> are left as they are. The source
 /// of <c>ExecuteUpdate</c> and <c>ExecuteDelete</c> is filtered with the update and delete rules; any other protected root is
-/// filtered with the read rules. Anything this provider cannot see, such as compiled queries (<c>EF.CompileQuery</c>), is
-/// still checked by <see cref="AccessQueryInterceptor"/>, which throws <see cref="UnguardedQueryException"/>.
+/// filtered with the read rules. Compiled queries (<c>EF.CompileQuery</c>) do not go through this provider; they are handled by
+/// <see cref="AccessQueryCompiler"/> according to <see cref="AccessOptions.CompiledQueries"/>. Anything else this provider
+/// cannot see is still checked by <see cref="AccessQueryInterceptor"/>, which throws <see cref="UnguardedQueryException"/>.
 /// </para>
 /// </remarks>
 #pragma warning disable EF1001 // EntityQueryProvider and IQueryCompiler are internal EF Core APIs.
@@ -103,6 +104,29 @@ public sealed class AccessQueryProvider : EntityQueryProvider
         return e is QueryRootExpression ? (e, action.Value) : null;
     }
 
+    /// <summary>Evaluates a chain of fields and properties over a constant, as EF Core's funcletizer does.</summary>
+    internal static bool TryEvaluate(Expression? expression, out object? value)
+    {
+        switch (expression)
+        {
+            case ConstantExpression c:
+                value = c.Value;
+                return true;
+            case MemberExpression { Member: FieldInfo or PropertyInfo } m:
+                object? instance = null;
+                if (m.Expression is not null && (!TryEvaluate(m.Expression, out instance) || instance is null))
+                {
+                    break;
+                }
+
+                value = m.Member is FieldInfo f ? f.GetValue(instance) : ((PropertyInfo)m.Member).GetValue(instance);
+                return true;
+        }
+
+        value = null;
+        return false;
+    }
+
     private static bool IsMarker(MethodCallExpression node) => node.Method.DeclaringType == typeof(AccessMarkers);
 
     private static Expression ApplyTyped<T>(IAsyncQueryProvider provider, Expression root, DbContext db, IAccessContext access, AccessOptions options, AccessAction action)
@@ -164,29 +188,6 @@ public sealed class AccessQueryProvider : EntityQueryProvider
                 ? other.Prepare(query.Expression)
                 : Visit(query.Expression);
             return ReferenceEquals(inner, query.Expression) ? original : inner;
-        }
-
-        /// <summary>Evaluates a chain of fields and properties over a constant, as EF Core's funcletizer does.</summary>
-        private static bool TryEvaluate(Expression? expression, out object? value)
-        {
-            switch (expression)
-            {
-                case ConstantExpression c:
-                    value = c.Value;
-                    return true;
-                case MemberExpression { Member: FieldInfo or PropertyInfo } m:
-                    object? instance = null;
-                    if (m.Expression is not null && (!TryEvaluate(m.Expression, out instance) || instance is null))
-                    {
-                        break;
-                    }
-
-                    value = m.Member is FieldInfo f ? f.GetValue(instance) : ((PropertyInfo)m.Member).GetValue(instance);
-                    return true;
-            }
-
-            value = null;
-            return false;
         }
     }
 }

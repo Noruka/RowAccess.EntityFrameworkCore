@@ -52,6 +52,12 @@ public sealed class AccessQueryInterceptor : IQueryExpressionInterceptor
             _options.ApplyModel(context.Model);
         }
 
+        if (AccessQueryCompiler.CompilingUnfiltered)
+        {
+            // A compiled query allowed by CompiledQueryBehavior.AllowUnfiltered: only the markers are removed.
+            return new Rewriter(_options, new MarkerCollector(), null).RewriteTrusted(queryExpression);
+        }
+
         try
         {
             var collector = new MarkerCollector();
@@ -302,6 +308,8 @@ public sealed class AccessQueryInterceptor : IQueryExpressionInterceptor
             CheckMaterialized(ElementType(root.Type), new HashSet<Type>());
             return result;
         }
+
+        public Expression RewriteTrusted(Expression root) => Trusted(root);
 
         /// <summary>
         /// Throws if the query result materializes a whole entity with denied columns, directly or inside an anonymous type,
