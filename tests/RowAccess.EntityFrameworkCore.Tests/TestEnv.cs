@@ -94,6 +94,9 @@ public static class TestProvider
     public static string Name { get; } = (Environment.GetEnvironmentVariable("ROWACCESS_PROVIDER") ?? "sqlite").ToLowerInvariant();
     public static bool IsSqlite => Name == "sqlite";
 
+    /// <summary>ROWACCESS_AUTOMATIC = 1 runs every TestEnv with the automatic filter (UseRowAccess) instead of the explicit mode.</summary>
+    public static bool Automatic { get; } = Environment.GetEnvironmentVariable("ROWACCESS_AUTOMATIC") == "1";
+
     private static readonly string Pg = Environment.GetEnvironmentVariable("ROWACCESS_PG") ?? "Host=localhost;Username=postgres;Password=pg";
     private static readonly string Ms = Environment.GetEnvironmentVariable("ROWACCESS_SQLSERVER") ?? "Server=localhost;User Id=sa;Password=Pass@word1;TrustServerCertificate=true";
     private static readonly string My = Environment.GetEnvironmentVariable("ROWACCESS_MYSQL") ?? "Server=localhost;User=root;Password=my";
@@ -143,7 +146,8 @@ public sealed class TestEnv : IDisposable
 
     public TestEnv(Action<AccessOptions>? tweak = null,
                     Action<EntityAccessBuilder<Vacation>>? vacationExtra = null,
-                    bool registerInterceptor = true)
+                    bool registerInterceptor = true,
+                    bool? automatic = null)
     {
         Options = BuildOptions(vacationExtra);
         tweak?.Invoke(Options);
@@ -162,7 +166,14 @@ public sealed class TestEnv : IDisposable
         if (registerInterceptor)
         {
             Interceptor = new AccessQueryInterceptor(Options);
-            ob.AddInterceptors(Interceptor, new AccessSaveChangesInterceptor(Options));
+            if (automatic ?? TestProvider.Automatic)
+            {
+                ob.UseRowAccess(Interceptor, new AccessSaveChangesInterceptor(Options));
+            }
+            else
+            {
+                ob.AddInterceptors(Interceptor, new AccessSaveChangesInterceptor(Options));
+            }
         }
         _dbo = ob.Options;
 

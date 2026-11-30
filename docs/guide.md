@@ -142,7 +142,7 @@ Each context applies only its own grants. An entity without `BindContext` is not
 
 Every action has its own permission and grants.
 
-- **Read**: `ApplyAccessFilter()` adds the read filter to the query.
+- **Read**: every query on the entity gets the read filter (with `UseRowAccess`), or `ApplyAccessFilter()` adds it explicitly.
 - **Create**: on `SaveChanges`, each added row must satisfy the Create rule.
 - **Update**: on `SaveChanges`, the stored row must satisfy the Update rule **before** the change and the new values **after** it. You cannot move a row out of your scope.
 - **Delete**: on `SaveChanges`, the stored row must satisfy the Delete rule.
@@ -166,14 +166,13 @@ access.OnWriteDenied = _ => WriteDeniedBehavior.Throw;   // default
 
 ### Bulk operations
 
-`ExecuteUpdate` and `ExecuteDelete` must start from the filter of their action:
+`ExecuteUpdate` and `ExecuteDelete` use the filter of their action. With `UseRowAccess` it is applied automatically to the source of the operation; in explicit mode the source must be `ApplyAccessFilter(action)`:
 
 ```csharp
-await db.Vacations
-    .ApplyAccessFilter(AccessAction.Delete)
-    .Where(v => v.Reason == "Test")
-    .ExecuteDeleteAsync();
+// Automatic: only the rows the subject may delete.
+await db.Vacations.Where(v => v.Reason == "Test").ExecuteDeleteAsync();
 
+// Explicit mode:
 await db.Vacations
     .ApplyAccessFilter(AccessAction.Update)
     .ExecuteUpdateAsync(s => s.SetProperty(v => v.IsPublic, true));
@@ -256,15 +255,31 @@ rows of company 1. If there is no context either, the `NoContext` decision is ap
 access.CanIgnoreAccessFilter = (ctx, entityType) => ctx.Subject?.Roles?.Contains("auditor") == true;
 ```
 
-### Pre-filtered sets
+### Automatic and explicit modes
 
-To make the filter the default in your code, expose filtered sets from the `DbContext`:
+`UseRowAccess` registers the interceptors and a query provider that adds the read filter to every query on a protected entity, so `db.Vacations` behaves as `db.Vacations.ApplyAccessFilter()`:
+
+```csharp
+optionsBuilder.UseSqlServer(cs).UseRowAccess(access);                // without ASP.NET Core
+builder.Services.AddRowAccess<AppDb>(...);                           // ASP.NET Core: enabled by default
+```
+
+- The filter is added before EF Core parameterizes and caches the query, exactly as `ApplyAccessFilter()` would: the shape of the rules is part of the cache key and their values are SQL parameters, so subjects never share rows, and subjects with rules of the same shape share one compiled query.
+- Queries captured in lambdas (`Where(v => db.Employees.Any(...))`, `db.Set<Employee>()`) are filtered with the same subject. `Find` and explicit loading are filtered too.
+- `ApplyAccessFilter(action)` and `IgnoreAccessFilter()` keep working and are not filtered again.
+- `EF.CompileQuery` / `EF.CompileAsyncQuery` cannot carry a per-subject filter and throw `UnguardedQueryException` on protected entities.
+- The provider derives from EF Core's `EntityQueryProvider`, an internal API (`EF1001`), and replaces `IAsyncQueryProvider` through `ReplaceService`. It does not work with `UseInternalServiceProvider`.
+
+Registering only the interceptors (`AddInterceptors(new AccessQueryInterceptor(access), new AccessSaveChangesInterceptor(access))`) keeps the explicit mode: querying a protected entity without `ApplyAccessFilter()` throws. In that mode you can expose pre-filtered sets from the `DbContext`:
 
 ```csharp
 public IQueryable<Vacation> VisibleVacations => Set<Vacation>().ApplyAccessFilter();
 ```
 
-Querying `Set<Vacation>()` directly still throws, so a missing filter is caught.
+### Raw SQL
+
+- `FromSql`, `FromSqlRaw` and `FromSqlInterpolated` on a protected entity are filtered like any other query: EF Core wraps the SQL as a subquery and adds the access filter around it, also under `ExecuteUpdate` and `ExecuteDelete`. In explicit mode they fail closed unless the query goes through `ApplyAccessFilter(db, access, options)`.
+- `Database.SqlQuery`, `Database.SqlQueryRaw`, `Database.ExecuteSql` and `Database.ExecuteSqlRaw` are **out of scope**: they do not target an entity type, and the SQL is sent as written. Do not use them for data the subject must not see, or apply the access rules in the SQL yourself.
 
 ## Events
 

@@ -17,12 +17,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `EntityNames(EntityNameStyle)` and `EntityNames(Func<Type, string>)` to choose how default entity names are derived.
 - `ModelBuilder.ApplyRowAccess()` maps the grant table.
 - `AccessOptions.ApplyModel(model)` checks the configuration against an EF model.
+- `UseRowAccess(AccessOptions)` on `DbContextOptionsBuilder`, and `AccessQueryProvider`: the access filter is applied automatically to every query on a protected entity, including `FromSql` roots, queries captured in lambdas, `Find` and the source of `ExecuteUpdate` / `ExecuteDelete` (with the rules of their action). `IgnoreAccessFilter()` is the audited way to skip it and `ApplyAccessFilter(action)` still applies the rules of a specific action.
 
 ### Changed
 
 - Default entity names are now the type name in lowercase (`Vacation` becomes `vacation`, permission `vacation.read`). Use `EntityNames(EntityNameStyle.TypeName)` to keep the previous behaviour.
 - `IAccessDbContext` is optional when the DbContext is registered with `AddDbContext`: the access context comes from the request scope.
 - `SaveChanges` validation now also runs for DbContexts that do not implement `IAccessDbContext`; without an access context, writes to protected entities are denied.
+- `UseRowAccess(IServiceProvider)` and `AddRowAccess<TDbContext>()` in `RowAccess.EntityFrameworkCore.AspNetCore` now enable the automatic filter. Register the interceptors with `AddInterceptors` to keep the explicit mode.
 
 ### Fixed
 

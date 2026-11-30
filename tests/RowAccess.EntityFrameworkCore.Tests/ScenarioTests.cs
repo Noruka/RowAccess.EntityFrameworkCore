@@ -224,7 +224,7 @@ public class ScenarioTests(ITestOutputHelper output)
     [Fact]
     public void Reading_protected_entity_without_ApplyAccessFilter_throws()
     {
-        using var env = new TestEnv();
+        using var env = new TestEnv(automatic: false);
         using var ana = env.As("ana", "1");
         Assert.Throws<UnguardedQueryException>(() => ana.Vacations.ToList());
         Assert.Throws<UnguardedQueryException>(() => ana.Employees.Select(e => e.Id).ToList());

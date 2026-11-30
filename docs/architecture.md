@@ -18,7 +18,7 @@ flowchart TB
 
     subgraph APP["Your application"]
         D["DbContext<br/>IAccessDbContext, or the request scope through AddDbContext"]
-        E["Query code<br/>db.Orders.ApplyAccessFilter()"]
+        E["Query code<br/>db.Orders (filtered automatically)"]
     end
 
     subgraph CORE["EF Core (RowAccess.EntityFrameworkCore)"]
@@ -70,7 +70,7 @@ sequenceDiagram
     end
     MW->>Db: request continues, endpoint resolves the DbContext
     Note over Db,Ctx: The DbContext receives the same scoped IAccessContext
-    Db->>RA: db.Orders.ApplyAccessFilter()
+    Db->>RA: db.Orders (AccessQueryProvider applies the filter)
     RA->>Ctx: read Subject, ContextKeys and Grants
     RA->>RA: build predicate (context AND (rule1 OR rule2 ...)), values as parameters
     RA->>SQL: SELECT ... WHERE CompanyId = @p0 AND EXISTS (...)
@@ -91,7 +91,7 @@ Subject keys follow a fixed convention: `u:{id}` for users, `m:{id}` for machine
 
 ## Reading data
 
-`ApplyAccessFilter()` runs every time a query is built, so it knows the current subject:
+`ApplyAccessFilter()` runs every time a query is built, so it knows the current subject. With `UseRowAccess`, `AccessQueryProvider` (a subclass of EF Core's query provider, scoped to the `DbContext`) calls it for every unmarked protected root just before EF Core extracts parameters and looks up its query cache:
 
 1. It finds the entity configuration and the grants of the requested action.
 2. It turns each rule into a LINQ predicate. User-specific values (subject id, context key, `Values` lists) are captured variables, so EF Core sends them as SQL parameters.
@@ -116,7 +116,7 @@ Because the interceptor only runs at compile time, everything that changes its o
 
 Checks are batched: one query per entity type and action with the keys of all affected rows. Denied rows throw `AccessDeniedException` or are skipped, depending on `OnWriteDenied`.
 
-`ExecuteUpdate` and `ExecuteDelete` do not go through `SaveChanges`. They must start from `ApplyAccessFilter(AccessAction.Update)` or `ApplyAccessFilter(AccessAction.Delete)`, whose markers the query interceptor checks.
+`ExecuteUpdate` and `ExecuteDelete` do not go through `SaveChanges`. Their source must carry the guard of `AccessAction.Update` or `AccessAction.Delete`, which the query interceptor checks. With `UseRowAccess` the provider adds it to the source root automatically; in explicit mode it comes from `ApplyAccessFilter(action)`.
 
 ## Grant caching
 

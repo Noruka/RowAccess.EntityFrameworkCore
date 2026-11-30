@@ -14,7 +14,8 @@ Most applications end up with access checks spread across controllers and reposi
 
 - **Rules are data, not code.** Who can see what is stored as structured JSON grants in a table, so it can change at runtime, be validated and be audited. There are no free-form expressions to parse or inject.
 - **The shape of the rules is code.** Scopes such as "my department" and how each entity reaches them are declared once at startup.
-- **Fail closed.** Querying a protected entity without the access filter throws. A missing identity is denied by default. A denied column used in a `Where` throws instead of silently dropping the condition.
+- **Automatic filter.** With `UseRowAccess`, every query on a protected entity is filtered, including `FromSql` roots, subqueries and `ExecuteUpdate` / `ExecuteDelete`. `IgnoreAccessFilter()` is the audited way out.
+- **Fail closed.** A protected entity that cannot be filtered (for example in a compiled query) throws instead of being read unfiltered. A missing identity is denied by default. A denied column used in a `Where` throws instead of silently dropping the condition.
 
 ## Features
 
@@ -114,7 +115,7 @@ app.UseRowAccess();                                          // after authentica
 | Default | Change it with |
 |---|---|
 | Configuration classes in the assembly of `AppDb` are applied; `[RowAccess]` entities are protected. | `access.ApplyConfigurationsFromAssembly(...)`, `access.Entity<T>(...)` |
-| Interceptors are added to `AppDb` (EF Core `ConfigureDbContext`). | `AddRowAccess(options, ...)` and `.UseRowAccess(sp)` for full control |
+| Interceptors and the automatic filter are added to `AppDb` (EF Core `ConfigureDbContext`). | `AddRowAccess(options, ...)` and `.UseRowAccess(sp)` for full control |
 | The subject comes from the `sub`, role and `client_id` claims. | `r.SubjectFromClaims(...)`, `r.Subject(...)` |
 | Grants are read from the `AccessGrant` table of `AppDb` and cached with `HybridCache` for 5 minutes. | `r.UseGrantStore(...)`, `r.CacheGrants(...)` |
 | A context in which the subject has no grant is answered with 403. | `r.AllowContextWithoutGrants()` |
@@ -141,17 +142,19 @@ Subject keys are `u:{id}` for users, `m:{id}` for machine clients and `r:{role}`
 ### 5. Query
 
 ```csharp
-app.MapGet("/vacations", (AppDb db) => db.Vacations
-    .ApplyAccessFilter()        // required: querying db.Vacations without it throws
+app.MapGet("/vacations", (AppDb db) => db.Vacations   // filtered automatically
     .OrderBy(v => v.Id)
     .ToListAsync());
+
+// Skip the filter (authorized through CanIgnoreAccessFilter and audited):
+var all = await db.Vacations.IgnoreAccessFilter().ToListAsync();
 ```
 
 The filter is plain SQL (`EXISTS` and parameters), so paging, projections and includes keep working as usual.
 
 ### Without ASP.NET Core
 
-The core package works with any host. Build the options yourself, add the interceptors and give the DbContext its access context through `IAccessDbContext`:
+The core package works with any host. Build the options yourself, register RowAccess with `UseRowAccess` and give the DbContext its access context through `IAccessDbContext`:
 
 ```csharp
 var access = new AccessOptions()
@@ -165,7 +168,7 @@ public class AppDb(DbContextOptions<AppDb> options, IAccessContext accessContext
     public AccessOptions AccessOptions => accessOptions;
 }
 
-optionsBuilder.AddInterceptors(new AccessQueryInterceptor(access), new AccessSaveChangesInterceptor(access));
+optionsBuilder.UseRowAccess(access);   // interceptors plus the automatic filter
 
 var context = new AccessContext { Subject = new AccessSubject("ana", SubjectKind.User), ContextKey = "1" };
 await context.LoadGrantsAsync(new EfAccessGrantStore(db));

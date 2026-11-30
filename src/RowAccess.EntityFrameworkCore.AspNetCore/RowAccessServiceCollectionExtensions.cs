@@ -104,7 +104,8 @@ public static class RowAccessServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Adds the RowAccess interceptors registered by <see cref="AddRowAccess"/> to the DbContext options.
+    /// Adds the RowAccess interceptors registered by <see cref="AddRowAccess"/> to the DbContext options, and the query
+    /// provider that applies the access filter automatically to every query on a protected entity.
     /// </summary>
     /// <param name="options">The DbContext options builder.</param>
     /// <param name="services">The application services.</param>
@@ -120,6 +121,6 @@ public static class RowAccessServiceCollectionExtensions
         var registered = options.Options.FindExtension<CoreOptionsExtension>()?.Interceptors;
         return registered?.Contains(query) == true
             ? options
-            : options.AddInterceptors(query, services.GetRequiredService<AccessSaveChangesInterceptor>());
+            : options.UseRowAccess(query, services.GetRequiredService<AccessSaveChangesInterceptor>());
     }
 }

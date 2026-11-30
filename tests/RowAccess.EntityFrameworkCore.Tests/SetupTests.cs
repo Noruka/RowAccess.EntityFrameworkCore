@@ -183,6 +183,7 @@ public class SetupTests
         });
         app.UseRowAccess();
         app.MapGet("/tickets", async (SetupDb db) => await db.Tickets.ApplyAccessFilter().OrderBy(t => t.Id).Select(t => t.Id).ToListAsync());
+        app.MapGet("/tickets/auto", async (SetupDb db) => await db.Tickets.OrderBy(t => t.Id).Select(t => t.Id).ToListAsync());
         app.MapGet("/countries", async (SetupDb db) => await db.Countries.CountAsync());
         app.MapPost("/invoices", async (SetupDb db) =>
         {
@@ -223,6 +224,19 @@ public class SetupTests
         request.Headers.Add("X-User", user);
         request.Headers.Add("X-Company", company);
         return request;
+    }
+
+    [Fact]
+    public async Task AddRowAccess_filters_every_query_automatically_per_request()
+    {
+        await using var host = await StartAsync();
+        var client = host.Client;
+        for (var round = 0; round < 2; round++)
+        {
+            Assert.Equal(new[] { 1, 2 }, await (await client.SendAsync(Get("/tickets/auto", "ana", "1"))).Content.ReadFromJsonAsync<int[]>());
+            Assert.Equal(new[] { 2 }, await (await client.SendAsync(Get("/tickets/auto", "bea", "1"))).Content.ReadFromJsonAsync<int[]>());
+            Assert.Equal(new[] { 3 }, await (await client.SendAsync(Get("/tickets/auto", "bea", "2"))).Content.ReadFromJsonAsync<int[]>());
+        }
     }
 
     [Fact]
