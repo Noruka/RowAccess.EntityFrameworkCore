@@ -14,6 +14,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="RowAccess.EntityFrameworkCore.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
     <None Include="..\..\schema\access-rule.schema.json" Pack="true" PackagePath="schema\" />
   </ItemGroup>

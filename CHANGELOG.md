@@ -6,16 +6,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [10.0.0-rc.1] - 2026-11-30
+
+Release candidate. The public API is frozen until 10.0.0: only fixes are expected before the stable release.
+
 ### Added
 
-- `EfCoreCompatibilityTests`, which fail with a clear message when an EF Core version changes the internal APIs the automatic filter and compiled queries build on.
-- The test project takes the EF Core version as an MSBuild property (`-p:EfCoreVersion=...`) to validate new EF Core versions; see CONTRIBUTING.
+- The public API of both packages is tracked with `Microsoft.CodeAnalysis.PublicApiAnalyzers` (`PublicAPI.Shipped.txt` / `PublicAPI.Unshipped.txt` in each project), so any change to it fails the build until it is declared.
 - Package icon (`assets/icon.png`, source in `assets/icon.svg`) for both packages.
 
 ### Changed
 
+- **Breaking:** `AccessQueryProvider`, `AccessQueryCompiler`, `AccessMarkers` and `AccessSaveChangesInterceptor.BatchSize` are no longer public. They are implementation details (the first two derive from internal EF Core types) and are still used the same way through `UseRowAccess`.
+- Docs: matrix of verified providers. The whole suite (164 tests, explicit and automatic modes) passes on SQLite, SQL Server 2022, PostgreSQL 17, MySQL 8.4 and MariaDB 11.4; MySQL and MariaDB through `Microting.EntityFrameworkCore.MySql`.
+
+## [10.0.0-preview.3] - 2026-11-30
+
+### Added
+
+- `EfCoreCompatibilityTests`, which fail with a clear message when an EF Core version changes the internal APIs the automatic filter and compiled queries build on.
+- The test project takes the EF Core version as an MSBuild property (`-p:EfCoreVersion=...`) to validate new EF Core versions; see CONTRIBUTING.
+
+### Changed
+
 - Performance: in `SaveChanges`, existence checks that cannot become one `IN` (for example scopes compared on strings, decimals or dates) run as columns of one query per 100 checks, each one exactly as in the query of one row, so the database compares values with the same rules. 100 rows with a scope on a string: 83 to 15 ms on PostgreSQL, 148 to 16 ms on SQL Server.
-- Docs: SQL Server is listed as verified (the whole suite passes on SQL Server 2022), and MySQL is documented as supported through `Microting.EntityFrameworkCore.MySql`.
 
 ## [10.0.0-preview.2] - 2026-11-30
 
@@ -73,6 +87,8 @@ First public preview.
 - DbContext pooling support with `IPoolableAccessDbContext` and `AccessDbContextFactory<TContext>`.
 - `RowAccess.EntityFrameworkCore.AspNetCore`: `AddRowAccess`, `UseRowAccess` middleware, subject and context resolvers, EF Core grant store and `HybridCache` grant caching with tenant partitioning.
 
-[Unreleased]: https://github.com/Noruka/RowAccess.EntityFrameworkCore/compare/v10.0.0-preview.2...HEAD
+[Unreleased]: https://github.com/Noruka/RowAccess.EntityFrameworkCore/compare/v10.0.0-rc.1...HEAD
+[10.0.0-rc.1]: https://github.com/Noruka/RowAccess.EntityFrameworkCore/compare/v10.0.0-preview.3...v10.0.0-rc.1
+[10.0.0-preview.3]: https://github.com/Noruka/RowAccess.EntityFrameworkCore/compare/v10.0.0-preview.2...v10.0.0-preview.3
 [10.0.0-preview.2]: https://github.com/Noruka/RowAccess.EntityFrameworkCore/compare/v10.0.0-preview.1...v10.0.0-preview.2
 [10.0.0-preview.1]: https://github.com/Noruka/RowAccess.EntityFrameworkCore/releases/tag/v10.0.0-preview.1

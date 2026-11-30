@@ -29,7 +29,7 @@ namespace RowAccess.EntityFrameworkCore;
 public sealed class AccessSaveChangesInterceptor : SaveChangesInterceptor
 {
     /// <summary>The maximum number of keys per validation query, to stay within provider parameter limits.</summary>
-    public const int BatchSize = 500;
+    internal const int BatchSize = 500;
 
     private static readonly MethodInfo AnyMethod = typeof(Queryable).GetMethods()
         .Single(m => m.Name == nameof(Queryable.Any) && m.GetParameters().Length == 1);

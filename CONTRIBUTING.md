@@ -46,6 +46,10 @@ There is no continuous integration for the test suite yet, so please state in th
 - **Tests**: every bug fix comes with a test that fails without it. Follow the existing structure in `tests/RowAccess.EntityFrameworkCore.Tests`, which uses a sample domain (employees, departments and vacations across two companies) through `TestEnv`.
 - **Match the existing style**: nullable reference types enabled, file-scoped namespaces, `var` where the type is obvious.
 
+### Public API
+
+Both packages track their public API with [PublicApiAnalyzers](https://github.com/dotnet/roslyn/blob/main/src/RoslynAnalyzers/PublicApiAnalyzers/PublicApiAnalyzers.Help.md). A new public member fails the build (`RS0016`) until it is listed in the project's `PublicAPI.Unshipped.txt`; the IDE code fix adds the line. Removing or changing a member listed in `PublicAPI.Shipped.txt` is a breaking change and needs a new major version. When a version is released, the maintainers move the unshipped lines to `PublicAPI.Shipped.txt`.
+
 ### Commits and pull requests
 
 - Keep pull requests focused on one change.
