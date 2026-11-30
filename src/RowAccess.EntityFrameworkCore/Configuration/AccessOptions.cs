@@ -49,9 +49,9 @@ public sealed class AccessOptions
 
     /// <summary>
     /// Gets or sets what happens when a compiled query (<c>EF.CompileQuery</c>, <c>EF.CompileAsyncQuery</c>) reads a protected
-    /// entity. The default is <see cref="CompiledQueryBehavior.Throw"/>.
+    /// entity. The default is <see cref="CompiledQueryBehavior.Filter"/>.
     /// </summary>
-    public CompiledQueryBehavior CompiledQueries { get; set; } = CompiledQueryBehavior.Throw;
+    public CompiledQueryBehavior CompiledQueries { get; set; } = CompiledQueryBehavior.Filter;
 
     /// <summary>
     /// Registers a named scope: rows of <typeparamref name="TSource"/> link a subject to a value, and a

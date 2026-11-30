@@ -16,11 +16,21 @@ public class CompiledQueryTests
         => new(o => o.CompiledQueries = behavior, automatic: true);
 
     [Fact]
-    public void Compiled_queries_on_protected_entities_throw_by_default()
+    public void Compiled_queries_on_protected_entities_are_filtered_by_default()
     {
         using var env = new TestEnv(automatic: true);
         using var ana = env.As("ana", "1");
-        Assert.Equal(CompiledQueryBehavior.Throw, env.Options.CompiledQueries);
+        using var outsider = env.As("zoe", "1");
+        Assert.Equal(CompiledQueryBehavior.Filter, env.Options.CompiledQueries);
+        Assert.Equal(new[] { 1, 2, 3 }, VacationIds(ana).ToArray());
+        Assert.Empty(VacationIds(outsider));
+    }
+
+    [Fact]
+    public void Throw_rejects_compiled_queries_on_protected_entities()
+    {
+        using var env = Env(CompiledQueryBehavior.Throw);
+        using var ana = env.As("ana", "1");
         var query = EF.CompileQuery((TestDb db) => db.Vacations.Select(v => v.Id));
         var ex = Assert.Throws<UnguardedQueryException>(() => query(ana).ToList());
         Assert.Contains(nameof(CompiledQueryBehavior.AllowUnfiltered), ex.Message);

@@ -10,13 +10,13 @@ namespace RowAccess.EntityFrameworkCore;
 /// </remarks>
 public enum CompiledQueryBehavior
 {
-    /// <summary>Throw <see cref="UnguardedQueryException"/> when the query runs. This is the default.</summary>
+    /// <summary>Throw <see cref="UnguardedQueryException"/> when the query runs.</summary>
     Throw,
 
     /// <summary>
     /// Run the query through the regular query pipeline with the access filter of the current subject, exactly as if it had
     /// not been compiled. The result is safe, but the query loses the performance benefit of compilation: on each execution
-    /// EF Core extracts the parameters and looks the query up in its cache.
+    /// EF Core extracts the parameters and looks the query up in its cache. This is the default.
     /// </summary>
     Filter,
 
