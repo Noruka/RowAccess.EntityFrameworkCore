@@ -46,6 +46,11 @@ public sealed class AccessQueryInterceptor : IQueryExpressionInterceptor
         ArgumentNullException.ThrowIfNull(queryExpression);
         ArgumentNullException.ThrowIfNull(eventData);
         Interlocked.Increment(ref _invocations);
+        if (eventData.Context is { } context)
+        {
+            _options.ApplyModel(context.Model);
+        }
+
         var collector = new MarkerCollector();
         collector.Visit(queryExpression);
         CheckAutoIncludes(queryExpression, collector, eventData.Context?.Model);

@@ -3,7 +3,7 @@ namespace RowAccess.EntityFrameworkCore;
 /// <summary>
 /// A named scope: what the subject is or belongs to, resolved as a correlated subquery.
 /// </summary>
-/// <remarks>Register scopes with <see cref="AccessOptions.Scope{TSource}"/>.</remarks>
+/// <remarks>Register scopes with <see cref="AccessOptions.Scope{TSource}(string, string, string, string?)"/>.</remarks>
 public sealed class ScopeDefinition
 {
     /// <summary>Gets the entity that links subjects to values, for example <c>Employee</c>.</summary>

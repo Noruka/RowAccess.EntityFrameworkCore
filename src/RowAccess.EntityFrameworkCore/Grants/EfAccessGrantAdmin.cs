@@ -119,6 +119,7 @@ public sealed class EfAccessGrantAdmin : IAccessGrantAdmin
     {
         if (_options is not null)
         {
+            _options.ApplyModel(_db.Model);
             AccessGrantValidator.EnsureValid(_options, key, rule, _db.Model);
         }
     }

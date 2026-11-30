@@ -50,6 +50,11 @@ This document records the main design decisions of RowAccess.EntityFrameworkCore
 
 ## Integration
 
+- **Opt-in protection.** Only declared entities are filtered. Declaring is cheap (`[RowAccess]`, a configuration class or one fluent call), and an entity is never protected by accident.
+- **Attributes are markers, not the full configuration.** `[RowAccess]` and `[RowAccessContext]` cover the simple case. Attribute arguments must be constants, so scopes, paths and handlers stay in fluent code, where navigation paths are lambdas checked by the compiler. Fluent configuration wins over attributes, as in EF Core.
+- **Configuration classes** (`IEntityAccessConfiguration<T>` and assembly scanning) mirror EF Core's `IEntityTypeConfiguration<T>`, so the domain can stay free of RowAccess.
+- **One registration per DbContext.** `AddRowAccess<TDbContext>` adds the interceptors with EF Core's `ConfigureDbContext` and resolves the access context from the request scope, so `IAccessDbContext` is optional. Defaults are the safe ones (403 for contexts without grants, validation at startup) and every one can be changed.
+
 - **DbContext pooling through a scoped factory** that sets and clears the access context when an instance is leased and returned, following EF Core's guidance on state in pooled contexts, instead of constructor injection.
 - **Grant administration**: idempotent `Grant`, `Revoke` (by id, key or subject) and atomic `Replace` per key. Changes are visible when the `AccessContext` reloads its grants.
 

@@ -78,12 +78,12 @@ public sealed class AccessSaveChangesInterceptor : SaveChangesInterceptor
 
     private async ValueTask ValidateAsync(DbContext? db, bool isAsync, CancellationToken ct)
     {
-        if (db is not IAccessDbContext adb)
+        if (db is null)
         {
             return;
         }
 
-        var access = adb.AccessContext ?? EmptyAccessContext.Instance;
+        var (access, _) = AccessResolution.Resolve(db, _options);
         if (access.Bypass)
         {
             return;

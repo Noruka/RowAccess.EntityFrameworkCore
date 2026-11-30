@@ -19,12 +19,16 @@ public static class AccessGrantValidator
     /// <param name="options">The access configuration.</param>
     /// <param name="key">The grant key.</param>
     /// <param name="rule">The rule.</param>
-    /// <param name="model">The EF model, used to detect primary key columns. Optional.</param>
+    /// <param name="model">The EF model, used to detect primary key columns and entities marked with <see cref="RowAccessAttribute"/>. Optional.</param>
     /// <returns>The validation errors. Empty when the grant is valid.</returns>
     public static IReadOnlyList<string> Validate(AccessOptions options, AccessGrantKey key, AccessRule rule, IModel? model = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(rule);
+        if (model is not null)
+        {
+            options.ApplyModel(model);
+        }
 
         var errors = new List<string>();
         if (!IsValidSubjectKey(key.SubjectKey))
@@ -110,7 +114,7 @@ public static class AccessGrantValidator
     /// <param name="options">The access configuration.</param>
     /// <param name="key">The grant key.</param>
     /// <param name="rule">The rule.</param>
-    /// <param name="model">The EF model, used to detect primary key columns. Optional.</param>
+    /// <param name="model">The EF model, used to detect primary key columns and entities marked with <see cref="RowAccessAttribute"/>. Optional.</param>
     /// <exception cref="AccessRuleValidationException">The grant is not valid.</exception>
     public static void EnsureValid(AccessOptions options, AccessGrantKey key, AccessRule rule, IModel? model = null)
     {

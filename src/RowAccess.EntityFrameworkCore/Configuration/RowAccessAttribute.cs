@@ -1,0 +1,20 @@
+namespace RowAccess.EntityFrameworkCore;
+
+/// <summary>
+/// Marks an entity as protected by RowAccess. Equivalent to <see cref="AccessOptions.Entity{T}(Action{EntityAccessBuilder{T}}?)"/>
+/// with no further configuration; fluent configuration of the same entity takes precedence.
+/// </summary>
+/// <remarks>
+/// Marked entities are found in the EF model the first time a DbContext uses the options (or when
+/// <see cref="AccessOptions.ApplyModel"/> is called). The attribute is not inherited: mark each type of a hierarchy.
+/// </remarks>
+/// <param name="name">The stable name stored in <see cref="AccessGrant.Entity"/>. The type name is used when omitted.</param>
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
+public sealed class RowAccessAttribute(string? name = null) : Attribute
+{
+    /// <summary>Gets the stable name, or <see langword="null"/> to use the type name.</summary>
+    public string? Name { get; } = name;
+
+    /// <summary>Gets or sets a value indicating whether create, update and delete are disabled whatever the grants say.</summary>
+    public bool ReadOnly { get; set; }
+}

@@ -54,7 +54,7 @@ public sealed class AccessRule
     /// <summary>
     /// Creates a rule that allows the rows reachable through a named scope.
     /// </summary>
-    /// <param name="scope">The scope name registered with <see cref="AccessOptions.Scope{TSource}"/>.</param>
+    /// <param name="scope">The scope name registered with <see cref="AccessOptions.Scope{TSource}(string, string, string, string?)"/>.</param>
     /// <param name="denied">Columns that may not be read.</param>
     /// <returns>The rule.</returns>
     public static AccessRule ForScope(string scope, params string[] denied)

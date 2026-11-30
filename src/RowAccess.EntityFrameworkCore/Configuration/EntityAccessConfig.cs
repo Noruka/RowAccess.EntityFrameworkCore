@@ -38,6 +38,10 @@ public sealed class EntityAccessConfig
     /// <summary>Gets or sets the entity property that must match the active context, if the entity is bound to one.</summary>
     public string? ContextProperty { get; set; }
 
+    internal bool ContextExplicit { get; set; }
+
+    internal bool NoContext { get; set; }
+
     /// <summary>Gets the path from the entity to the value of each scope, keyed by scope name.</summary>
     public Dictionary<string, LambdaExpression> ScopePaths { get; } = [];
 
