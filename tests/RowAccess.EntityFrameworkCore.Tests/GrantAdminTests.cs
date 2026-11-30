@@ -13,19 +13,19 @@ public class GrantAdminTests
         using var env = new TestEnv();
         using var admin = env.As("admin", "1");
         var a = new EfAccessGrantAdmin(admin);
-        using (var before = env.As("nuevo", "1")) Assert.Empty(Ids(before));
+        using (var before = env.As("newbie", "1")) Assert.Empty(Ids(before));
 
-        var g1 = await a.GrantAsync(Key("u:nuevo"), AccessRule.ForScope("own"));
-        var g2 = await a.GrantAsync(Key("u:nuevo"), AccessRule.ForScope("own"));
+        var g1 = await a.GrantAsync(Key("u:newbie"), AccessRule.ForScope("own"));
+        var g2 = await a.GrantAsync(Key("u:newbie"), AccessRule.ForScope("own"));
         Assert.Equal(g1.Id, g2.Id);
 
-        using var after = env.As("nuevo", "1");
-        Assert.Empty(Ids(after)); // "own" sin ficha de empleado: vacío, pero sin error
-        await a.GrantAsync(Key("u:nuevo"), AccessRule.ForValues("Id", new[] { 5 }));
-        using var after2 = env.As("nuevo", "1");
-        Assert.Empty(Ids(after2)); // la vacación 5 es de la empresa 2: el tenant sigue mandando
-        await a.GrantAsync(Key("u:nuevo"), AccessRule.ForValues("Id", new[] { 4 }));
-        using var after3 = env.As("nuevo", "1");
+        using var after = env.As("newbie", "1");
+        Assert.Empty(Ids(after)); // "own" without an employee record: empty, but no error
+        await a.GrantAsync(Key("u:newbie"), AccessRule.ForValues("Id", new[] { 5 }));
+        using var after2 = env.As("newbie", "1");
+        Assert.Empty(Ids(after2)); // vacation 5 belongs to company 2: the context still applies
+        await a.GrantAsync(Key("u:newbie"), AccessRule.ForValues("Id", new[] { 4 }));
+        using var after3 = env.As("newbie", "1");
         Assert.Equal(new[] { 4 }, Ids(after3));
     }
 
@@ -45,7 +45,7 @@ public class GrantAdminTests
         var g = await a.GrantAsync(Key("u:luis"), AccessRule.All());
         Assert.True(await a.RevokeAsync(g.Id));
 
-        // Baja completa de Ana: pierde las asignaciones de las dos empresas.
+        // Ana is removed: she loses her grants in both companies.
         Assert.True(await a.RevokeAllAsync("u:ana") >= 3);
         using (var ana1 = env.As("ana", "1")) Assert.Empty(Ids(ana1));
         using (var ana2 = env.As("ana", "2")) Assert.Empty(Ids(ana2));
@@ -58,17 +58,17 @@ public class GrantAdminTests
         using var admin = env.As("admin", "1");
         var a = new EfAccessGrantAdmin(admin);
 
-        // Ana (empresa 1): de "departamento" a "valores explícitos"
+        // Ana (company 1): from "department" to explicit values
         await a.ReplaceAsync(Key("u:ana"), [AccessRule.ForValues("Id", new[] { 4 })]);
         using (var ana1 = env.As("ana", "1")) Assert.Equal(new[] { 4 }, Ids(ana1));
-        // La empresa 2 de Ana no se toca
+        // Ana's company 2 is untouched
         using (var ana2 = env.As("ana", "2")) Assert.Equal(new[] { 6 }, Ids(ana2));
 
-        // Sin reglas = revocar
+        // No rules means revoke
         await a.ReplaceAsync(Key("u:ana"), []);
         using (var ana1 = env.As("ana", "1")) Assert.Empty(Ids(ana1));
 
-        // Varias reglas se combinan con OR
+        // Several rules are combined with OR
         await a.ReplaceAsync(Key("u:ana"), [AccessRule.ForValues("Id", new[] { 1 }), AccessRule.ForValues("Id", new[] { 4 })]);
         using (var ana1 = env.As("ana", "1")) Assert.Equal(new[] { 1, 4 }, Ids(ana1));
     }

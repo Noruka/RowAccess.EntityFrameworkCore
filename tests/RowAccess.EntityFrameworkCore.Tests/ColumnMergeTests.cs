@@ -2,8 +2,8 @@ using RowAccess.EntityFrameworkCore;
 
 namespace RowAccess.EntityFrameworkCore.Tests;
 
-/// <summary>Varias reglas activas con columnas denegadas distintas: si alguna oculta una columna, se oculta en toda la
-/// consulta (unión, fail-closed). Antes se intersecaban y la columna se veía en filas de la regla que la ocultaba.</summary>
+/// <summary>Several active rules with different denied columns: if any rule hides a column, it is hidden in the whole
+/// query (union, fail closed).</summary>
 public class ColumnMergeTests
 {
     private static AccessGrant G(string ctx, AccessRule rule)
@@ -13,14 +13,14 @@ public class ColumnMergeTests
     public void A_column_denied_by_any_active_rule_is_hidden_on_every_row()
     {
         using var env = new TestEnv();
-        env.AddGrants(G("1", AccessRule.ForValues("EmployeeId", new[] { 1 })),            // Ana: todo
-                      G("1", AccessRule.ForValues("EmployeeId", new[] { 3 }, "Reason")));  // Carl: sin Reason
+        env.AddGrants(G("1", AccessRule.ForValues("EmployeeId", new[] { 1 })),            // Ana: everything
+                      G("1", AccessRule.ForValues("EmployeeId", new[] { 3 }, "Reason")));  // Carl: without Reason
         using var zoe = env.As("zoe", "1");
         var rows = zoe.Vacations.ApplyAccessFilter().OrderBy(v => v.Id).Select(v => new { v.Id, v.Reason }).ToList();
 
         Assert.Equal(new[] { 1, 2, 4 }, rows.Select(r => r.Id));
-        Assert.All(rows, r => Assert.Null(r.Reason)); // tampoco en las filas de Ana
-        Assert.Throws<DeniedColumnException>(() => zoe.Vacations.ApplyAccessFilter().Where(v => v.Reason == "Boda").Select(v => v.Id).ToList());
+        Assert.All(rows, r => Assert.Null(r.Reason)); // not on Ana's rows either
+        Assert.Throws<DeniedColumnException>(() => zoe.Vacations.ApplyAccessFilter().Where(v => v.Reason == "Wedding").Select(v => v.Id).ToList());
     }
 
     [Fact]

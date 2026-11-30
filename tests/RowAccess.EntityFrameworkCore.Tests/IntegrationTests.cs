@@ -26,9 +26,9 @@ public class IgnoreAccessFilterTests
         Assert.Throws<AccessDeniedException>(() => ana.Set<Vacation>().IgnoreAccessFilter().Select(v => v.Id).ToList());
 
         using var auditor = env.As("ines", "1", roles: ["auditor"]);
-        Assert.Equal(6, auditor.Set<Vacation>().IgnoreAccessFilter().Select(v => v.Id).Count()); // todas, de todas las empresas
+        Assert.Equal(6, auditor.Set<Vacation>().IgnoreAccessFilter().Select(v => v.Id).Count()); // all of them, from every company
         Assert.Contains("ines:Vacation", audit);
-        // Las navegaciones exigen su propio permiso de ignorar: aquí también lo tiene (misma regla para todos los tipos).
+        // Navigations need their own ignore permission; here it is granted too (same rule for every type).
         Assert.Equal(6, auditor.Set<Vacation>().IgnoreAccessFilter().Select(v => v.Employee.Name).Count(n => n != null));
     }
 }
@@ -56,7 +56,7 @@ public class AspNetCoreIntegrationTests
             .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.CoreEventId.ManyServiceProvidersCreatedWarning)));
 
         var app = builder.Build();
-        app.Use(async (http, next) => // autenticación de mentira: X-User / X-Roles
+        app.Use(async (http, next) => // fake authentication: X-User / X-Roles
         {
             if (http.Request.Headers.TryGetValue("X-User", out var u))
             {
@@ -95,9 +95,9 @@ public class AspNetCoreIntegrationTests
         using var _ = env;
         Assert.Equal(new[] { 1, 2, 3 }, (await Get(s, "ana", "1")).Item2);
         Assert.Equal(new[] { 6 }, (await Get(s, "ana", "2")).Item2);
-        Assert.Equal(new[] { 1, 2, 3, 6 }, (await Get(s, "ana", "1,2")).Item2);           // varios contextos
-        Assert.Equal(new[] { 1, 2, 3, 4 }, (await Get(s, "rrhh", "1", roles: "hr")).Item2);
-        Assert.Empty((await Get(s, null, "1")).Item2!);                                     // sin identidad: Deny
+        Assert.Equal(new[] { 1, 2, 3, 6 }, (await Get(s, "ana", "1,2")).Item2);           // several contexts
+        Assert.Equal(new[] { 1, 2, 3, 4 }, (await Get(s, "hrstaff", "1", roles: "hr")).Item2);
+        Assert.Empty((await Get(s, null, "1")).Item2!);                                     // no identity: Deny
     }
 
     [Fact]
@@ -118,11 +118,11 @@ public class AspNetCoreIntegrationTests
         using var _ = env;
         await Get(s, "bea", "1");
         await Get(s, "bea", "1");
-        Assert.Equal(1, CountingStore.Loads);                                   // segunda petición: de caché
+        Assert.Equal(1, CountingStore.Loads);                                   // second request: from cache
 
         Assert.Equal(new[] { 1, 2, 3 }, (await Get(s, "bea", "1")).Item2);
         (await s.CreateClient().PostAsync("/grants/bea/1", null)).EnsureSuccessStatusCode();
-        Assert.Equal(new[] { 1, 2, 3, 4 }, (await Get(s, "bea", "1")).Item2);   // nuevo grant visible sin esperar a que caduque
+        Assert.Equal(new[] { 1, 2, 3, 4 }, (await Get(s, "bea", "1")).Item2);   // new grant visible without waiting for expiry
         Assert.Equal(2, CountingStore.Loads);
     }
 }

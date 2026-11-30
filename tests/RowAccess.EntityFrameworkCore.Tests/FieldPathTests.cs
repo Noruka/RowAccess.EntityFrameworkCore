@@ -3,7 +3,7 @@ using RowAccess.EntityFrameworkCore;
 
 namespace RowAccess.EntityFrameworkCore.Tests;
 
-/// <summary>Rutas con nombre (.Path): reglas Values/Fields sobre un nivel superior de la jerarquía sin desnormalizar.</summary>
+/// <summary>Named paths (.Path): Values/Fields rules on a higher level of the hierarchy without denormalizing.</summary>
 public class FieldPathTests
 {
     private static TestEnv Env() => new(vacationExtra: e => e
@@ -41,12 +41,12 @@ public class FieldPathTests
         env.AddGrants(G("vacations.create", AccessRule.ForValues("DepartmentId", new[] { 1 })));
         using (var zoe = env.As("zoe", "1"))
         {
-            zoe.Vacations.Add(new Vacation { Id = 20, CompanyId = 1, EmployeeId = 2, Reason = "ok" }); // Bea, dpto 1
+            zoe.Vacations.Add(new Vacation { Id = 20, CompanyId = 1, EmployeeId = 2, Reason = "ok" }); // Bea, department 1
             zoe.SaveChanges();
         }
         using (var zoe = env.As("zoe", "1"))
         {
-            zoe.Vacations.Add(new Vacation { Id = 21, CompanyId = 1, EmployeeId = 3, Reason = "no" }); // Carl, dpto 2
+            zoe.Vacations.Add(new Vacation { Id = 21, CompanyId = 1, EmployeeId = 3, Reason = "no" }); // Carl, department 2
             Assert.Throws<AccessDeniedException>(() => zoe.SaveChanges());
         }
     }
@@ -60,16 +60,16 @@ public class FieldPathTests
 
         Assert.Empty(V(AccessRule.ForValues("DepartmentId", new[] { 1, 2 })));
         Assert.Empty(V(AccessRule.ForFields(FieldCondition.Of("EmployeeSalary", FieldOperator.Between, 1000m, 3000m))));
-        Assert.NotEmpty(V(AccessRule.ForValues("DepartmentId", new[] { "uno" })));   // tipo de la ruta: int
-        Assert.NotEmpty(V(AccessRule.ForValues("WorkCenterId", new[] { 1 })));      // ni propiedad ni ruta
+        Assert.NotEmpty(V(AccessRule.ForValues("DepartmentId", new[] { "one" })));   // the path type is int
+        Assert.NotEmpty(V(AccessRule.ForValues("WorkCenterId", new[] { 1 })));      // neither a property nor a path
     }
 
     [Fact]
     public void Path_configuration_errors()
     {
         Assert.Throws<ArgumentException>(() =>
-            new AccessOptions().Entity<Vacation>(e => e.Path("Reason", v => v.Employee.Name)));        // choca con una propiedad
+            new AccessOptions().Entity<Vacation>(e => e.Path("Reason", v => v.Employee.Name)));        // clashes with a property
         Assert.Throws<ArgumentException>(() =>
-            new AccessOptions().Entity<Vacation>(e => e.Path("Upper", v => v.Employee.Name.ToUpper()))); // no es una ruta
+            new AccessOptions().Entity<Vacation>(e => e.Path("Upper", v => v.Employee.Name.ToUpper()))); // not a path
     }
 }

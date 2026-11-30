@@ -8,7 +8,7 @@ public class ScenarioTests(ITestOutputHelper output)
 {
     private static List<int> Ids(IQueryable<Vacation> q) => q.OrderBy(v => v.Id).Select(v => v.Id).ToList();
 
-    // ---------- Filas: scopes, valores, All, contexto, M2M ----------
+    // ---------- Rows: scopes, values, All, context, M2M ----------
 
     [Fact]
     public void Department_scope_returns_colleagues_in_active_company()
@@ -28,7 +28,7 @@ public class ScenarioTests(ITestOutputHelper output)
     {
         using var env = new TestEnv();
         using var ana2 = env.As("ana", "2");
-        // En la empresa 2 solo "own", y "own" se resuelve con SU ficha de esa empresa (empleado 5).
+        // In company 2 only "own", resolved with HER record in that company (employee 5).
         Assert.Equal(new[] { 6 }, Ids(ana2.Vacations.ApplyAccessFilter()));
     }
 
@@ -36,8 +36,8 @@ public class ScenarioTests(ITestOutputHelper output)
     public void All_rule_still_respects_tenant_and_missing_grants_in_other_company_deny()
     {
         using var env = new TestEnv();
-        using var hr1 = env.As("rrhh", "1", roles: ["hr"]);
-        using var hr2 = env.As("rrhh", "2", roles: ["hr"]);
+        using var hr1 = env.As("hrstaff", "1", roles: ["hr"]);
+        using var hr2 = env.As("hrstaff", "2", roles: ["hr"]);
         Assert.Equal(new[] { 1, 2, 3, 4 }, Ids(hr1.Vacations.ApplyAccessFilter()));
         Assert.Empty(Ids(hr2.Vacations.ApplyAccessFilter()));
     }
@@ -68,7 +68,7 @@ public class ScenarioTests(ITestOutputHelper output)
         Assert.Empty(Ids(nobody.Vacations.ApplyAccessFilter()));
     }
 
-    // ---------- Sin identidad / sin contexto ----------
+    // ---------- No identity / no context ----------
 
     [Fact]
     public void Missing_identity_default_is_deny()
@@ -114,19 +114,19 @@ public class ScenarioTests(ITestOutputHelper output)
         }
     }
 
-    // ---------- Caché de consultas y parametrización ----------
+    // ---------- Query cache and parameterization ----------
 
     [Fact]
     public void Different_users_same_rule_shape_reuse_one_compiled_query()
     {
         using var env = new TestEnv();
-        // La forma también incluye las reglas de las entidades a las que se puede navegar (Employee):
-        // Carl recibe la misma regla de Employee que Bea para que ambos compartan forma completa.
+        // The shape also includes the rules of reachable entities (Employee):
+        // Carl gets the same Employee rule as Bea so both share the whole shape.
         env.AddGrants(AccessGrant.Create("u:carl", "1", "employees.read", nameof(Employee), AccessRule.ForScope("department", "Salary")));
         using var ana = env.As("ana", "1");
         using var bea = env.As("bea", "1");
         using var carl = env.As("carl", "1");
-        using var hr = env.As("rrhh", "1", roles: ["hr"]);
+        using var hr = env.As("hrstaff", "1", roles: ["hr"]);
 
         List<int> Run(TestDb d) => d.Vacations.ApplyAccessFilter().Select(v => v.Id).OrderBy(i => i).ToList();
 
@@ -140,13 +140,13 @@ public class ScenarioTests(ITestOutputHelper output)
         Run(hr);
         var c4 = env.CompileCount;
 
-        output.WriteLine($"compilaciones: bea {c1 - c0}; carl+bea {c2 - c1}; ana (otra regla de Employee) {c3 - c2}; hr (All) {c4 - c3}");
-        output.WriteLine($"invocaciones del interceptor: primera ejecución {i1 - i0}, siguientes 2 ejecuciones {i2 - i1}");
+        output.WriteLine($"compilations: bea {c1 - c0}; carl+bea {c2 - c1}; ana (another Employee rule) {c3 - c2}; hr (All) {c4 - c3}");
+        output.WriteLine($"interceptor invocations: first run {i1 - i0}, next 2 runs {i2 - i1}");
 
-        Assert.Equal(1, c1 - c0);   // primera vez: se compila
-        Assert.Equal(0, c2 - c1);   // otro usuario con la misma forma de reglas: ninguna compilación nueva
-        Assert.Equal(1, c3 - c2);   // misma regla de Vacation pero otra de Employee (own): otra forma
-        Assert.Equal(1, c4 - c3);   // la regla All genera otra forma: una compilación más (acotado por tipos de regla)
+        Assert.Equal(1, c1 - c0);   // first time: compiled
+        Assert.Equal(0, c2 - c1);   // another user with the same rule shape: no new compilation
+        Assert.Equal(1, c3 - c2);   // same Vacation rule but another Employee rule (own): another shape
+        Assert.Equal(1, c4 - c3);   // the All rule is another shape: one more compilation (bounded by rule kinds)
     }
 
     [Fact]
@@ -157,17 +157,17 @@ public class ScenarioTests(ITestOutputHelper output)
         var sql = ana.Vacations.ApplyAccessFilter().Select(v => v.Id).ToQueryString();
         output.WriteLine(sql);
         Assert.Contains("EXISTS", sql);
-        Assert.DoesNotContain("RowAccess", sql, StringComparison.OrdinalIgnoreCase); // los marcadores no llegan al SQL
+        Assert.DoesNotContain("RowAccess", sql, StringComparison.OrdinalIgnoreCase); // markers never reach the SQL
     }
 
-    // ---------- Columnas denegadas ----------
+    // ---------- Denied columns ----------
 
     [Fact]
     public void Denied_column_is_omitted_from_select_sql_and_value_is_default()
     {
         using var env = new TestEnv();
         using var ana = env.As("ana", "1");
-        using var hr = env.As("rrhh", "1", roles: ["hr"]);
+        using var hr = env.As("hrstaff", "1", roles: ["hr"]);
 
         var qa = ana.Vacations.ApplyAccessFilter().OrderBy(v => v.Id).Select(v => new { v.Id, v.Reason });
         var sqlA = qa.ToQueryString();
@@ -181,7 +181,7 @@ public class ScenarioTests(ITestOutputHelper output)
         var sqlH = qh.ToQueryString();
         output.WriteLine("HR:\n" + sqlH);
         Assert.Contains("Reason", sqlH);
-        Assert.Equal("Boda", qh.ToList()[0].Reason);
+        Assert.Equal("Wedding", qh.ToList()[0].Reason);
     }
 
     [Fact]
@@ -191,9 +191,9 @@ public class ScenarioTests(ITestOutputHelper output)
         using var ana = env.As("ana", "1");
         var q = ana.Vacations.ApplyAccessFilter();
 
-        Assert.Throws<DeniedColumnException>(() => q.Where(v => v.Reason == "Boda").Select(v => v.Id).ToList());
+        Assert.Throws<DeniedColumnException>(() => q.Where(v => v.Reason == "Wedding").Select(v => v.Id).ToList());
         Assert.Throws<DeniedColumnException>(() => q.OrderBy(v => v.Reason).Select(v => v.Id).ToList());
-        Assert.Throws<DeniedColumnException>(() => q.Where(v => EF.Property<string>(v, "Reason") == "Boda").Select(v => v.Id).ToList());
+        Assert.Throws<DeniedColumnException>(() => q.Where(v => EF.Property<string>(v, "Reason") == "Wedding").Select(v => v.Id).ToList());
     }
 
     [Fact]
@@ -201,7 +201,7 @@ public class ScenarioTests(ITestOutputHelper output)
     {
         using var env = new TestEnv();
         using var ana = env.As("ana", "1");
-        using var hr = env.As("rrhh", "1", roles: ["hr"]);
+        using var hr = env.As("hrstaff", "1", roles: ["hr"]);
 
         Assert.Throws<DeniedColumnException>(() => ana.Vacations.ApplyAccessFilter().ToList());
         Assert.Throws<DeniedColumnException>(() => ana.Vacations.ApplyAccessFilter().FirstOrDefault());
@@ -228,7 +228,7 @@ public class ScenarioTests(ITestOutputHelper output)
         using var ana = env.As("ana", "1");
         Assert.Throws<UnguardedQueryException>(() => ana.Vacations.ToList());
         Assert.Throws<UnguardedQueryException>(() => ana.Employees.Select(e => e.Id).ToList());
-        Assert.Equal(3, ana.Departments.ToList().Count); // entidad no protegida: libre
+        Assert.Equal(3, ana.Departments.ToList().Count); // unprotected entity: unrestricted
     }
 
     [Fact]
@@ -239,7 +239,7 @@ public class ScenarioTests(ITestOutputHelper output)
         Assert.ThrowsAny<Exception>(() => ana.Vacations.ApplyAccessFilter().Select(v => v.Id).ToList());
     }
 
-    // ---------- Eventos ----------
+    // ---------- Events ----------
 
     [Fact]
     public void Before_event_can_add_predicate_and_bypass_and_after_event_reports()
@@ -255,7 +255,7 @@ public class ScenarioTests(ITestOutputHelper output)
         env.Options.Events.OnAfterAccessFilter += a => { if (a.Access.Subject?.Id == "ana") after = a; };
 
         using var ana = env.As("ana", "1");
-        Assert.Equal(new[] { 1, 3 }, Ids(ana.Vacations.ApplyAccessFilter())); // 2 es pública y queda fuera por el predicado extra
+        Assert.Equal(new[] { 1, 3 }, Ids(ana.Vacations.ApplyAccessFilter())); // 2 is public and the extra predicate excludes it
         Assert.NotNull(after);
         Assert.Equal("Rules", after!.Decision);
         Assert.Equal(new[] { "Reason" }, after.DeniedColumns.ToArray());

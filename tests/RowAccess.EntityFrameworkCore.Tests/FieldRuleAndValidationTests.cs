@@ -18,14 +18,14 @@ public class FieldRuleAndValidationTests
         env.AddGrants(
             G("u:f1", AccessRule.ForFields(FieldCondition.Of("Id", FieldOperator.Between, 2, 3))),
             G("u:f2", AccessRule.ForFields(FieldCondition.Of("EmployeeId", FieldOperator.Ne, 1), FieldCondition.Of("IsPublic", FieldOperator.Eq, false))),
-            G("u:f3", AccessRule.ForFields(FieldCondition.Of("Reason", FieldOperator.Ge, "V"))),        // string: Viaje, Vacaciones
+            G("u:f3", AccessRule.ForFields(FieldCondition.Of("Reason", FieldOperator.Ge, "T"))),        // string: Trip, Wedding
             G("u:f4", AccessRule.ForFields(FieldCondition.Of("Id", FieldOperator.NotIn, 1, 2))),
             G("u:f5", AccessRule.ForFields(FieldCondition.Of("Id", FieldOperator.Lt, 2)))  ,
-            G("u:f5", AccessRule.ForFields(FieldCondition.Of("Id", FieldOperator.Gt, 3))));             // dos reglas: OR
+            G("u:f5", AccessRule.ForFields(FieldCondition.Of("Id", FieldOperator.Gt, 3))));             // two rules: OR
 
         using (var f1 = env.As("f1", "1")) Assert.Equal(new[] { 2, 3 }, Ids(f1));
         using (var f2 = env.As("f2", "1")) Assert.Equal(new[] { 3, 4 }, Ids(f2));
-        using (var f3 = env.As("f3", "1")) Assert.Equal(new[] { 2, 4 }, Ids(f3));
+        using (var f3 = env.As("f3", "1")) Assert.Equal(new[] { 1, 2 }, Ids(f3));
         using (var f4 = env.As("f4", "1")) Assert.Equal(new[] { 3, 4 }, Ids(f4));
         using (var f5 = env.As("f5", "1")) Assert.Equal(new[] { 1, 4 }, Ids(f5));
         using (var f2 = env.As("f2", "1"))
@@ -45,18 +45,18 @@ public class FieldRuleAndValidationTests
             => AccessGrantValidator.Validate(o, new AccessGrantKey(subject, ctx, permission, entity), rule, db.Model);
 
         Assert.Empty(V("Vacation", "vacations.read", AccessRule.ForScope("department", "Reason")));
-        Assert.NotEmpty(V("Nope", "vacations.read", AccessRule.All()));                                   // entidad
-        Assert.NotEmpty(V("Vacation", "employees.read", AccessRule.All()));                               // permiso de otra entidad
-        Assert.NotEmpty(V("Vacation", "vacations.read", AccessRule.All(), subject: "ana"));               // sujeto sin prefijo
-        Assert.NotEmpty(V("Vacation", "vacations.read", AccessRule.All(), ctx: "uno"));                   // contexto no convertible
-        Assert.NotEmpty(V("Vacation", "vacations.read", AccessRule.ForScope("manager")));                 // scope inexistente
-        Assert.NotEmpty(V("Vacation", "vacations.read", AccessRule.ForValues("Nope", new[] { 1 })));      // propiedad
-        Assert.NotEmpty(V("Vacation", "vacations.read", AccessRule.ForValues("Id", new[] { "x" })));      // valor del tipo
-        Assert.NotEmpty(V("Vacation", "vacations.read", AccessRule.ForFields(FieldCondition.Of("Id", FieldOperator.Between, 1))));   // aridad
-        Assert.NotEmpty(V("Vacation", "vacations.read", AccessRule.ForFields(FieldCondition.Of<int>("Id", FieldOperator.IsNull)))); // no nullable
-        Assert.NotEmpty(V("Vacation", "vacations.read", AccessRule.All("CompanyId")));                    // denegar el contexto
-        Assert.NotEmpty(V("Vacation", "vacations.read", AccessRule.All("Id")));                           // denegar la clave
-        Assert.NotEmpty(V("Vacation", "vacations.read", AccessRule.All("Nope")));                         // columna inexistente
+        Assert.NotEmpty(V("Nope", "vacations.read", AccessRule.All()));                                   // entity
+        Assert.NotEmpty(V("Vacation", "employees.read", AccessRule.All()));                               // permission of another entity
+        Assert.NotEmpty(V("Vacation", "vacations.read", AccessRule.All(), subject: "ana"));               // subject without prefix
+        Assert.NotEmpty(V("Vacation", "vacations.read", AccessRule.All(), ctx: "one"));                   // context not convertible
+        Assert.NotEmpty(V("Vacation", "vacations.read", AccessRule.ForScope("manager")));                 // unknown scope
+        Assert.NotEmpty(V("Vacation", "vacations.read", AccessRule.ForValues("Nope", new[] { 1 })));      // property
+        Assert.NotEmpty(V("Vacation", "vacations.read", AccessRule.ForValues("Id", new[] { "x" })));      // value type
+        Assert.NotEmpty(V("Vacation", "vacations.read", AccessRule.ForFields(FieldCondition.Of("Id", FieldOperator.Between, 1))));   // arity
+        Assert.NotEmpty(V("Vacation", "vacations.read", AccessRule.ForFields(FieldCondition.Of<int>("Id", FieldOperator.IsNull)))); // not nullable
+        Assert.NotEmpty(V("Vacation", "vacations.read", AccessRule.All("CompanyId")));                    // denying the context
+        Assert.NotEmpty(V("Vacation", "vacations.read", AccessRule.All("Id")));                           // denying the key
+        Assert.NotEmpty(V("Vacation", "vacations.read", AccessRule.All("Nope")));                         // unknown column
     }
 
     [Fact]
@@ -88,7 +88,7 @@ public class FieldRuleAndValidationTests
 
         string[] invalid =
         [
-            """{"kind":"Script","code":"x => true"}""",                                  // nada de expresiones libres
+            """{"kind":"Script","code":"x => true"}""",                                  // no free-form expressions
             """{"kind":"Fields","conditions":[{"property":"Id","op":"Between","values":[1]}]}""",
             """{"kind":"Scope"}""",
             """{"kind":"Values","property":"Id","values":[]}"""

@@ -37,10 +37,10 @@ public class Vacation
     public List<VacationNote> Notes { get; set; } = new();
 }
 
-/// <summary>Entidad no protegida colgando de una protegida (para ThenInclude tras una colección filtrada).</summary>
+/// <summary>An unprotected entity under a protected one (for ThenInclude after a filtered collection).</summary>
 public class VacationNote { public int Id { get; set; } public int VacationId { get; set; } public string Text { get; set; } = ""; }
 
-/// <summary>Entidad con contexto de tipo Guid (p. ej. espacio de trabajo): el contexto no es "empresa" para la librería.</summary>
+/// <summary>An entity with a Guid context (for example a workspace): to the library, a context is not necessarily a company.</summary>
 public class Document
 {
     public int Id { get; set; }
@@ -57,7 +57,7 @@ public class TestDb(DbContextOptions<TestDb> options, IAccessContext access, Acc
     public DbSet<Document> Documents => Set<Document>();
     public DbSet<AccessGrant> Grants => Set<AccessGrant>();
 
-    /// <summary>Patrón "DbSet ya filtrado": el filtro se aplica siempre; para saltarlo, Set&lt;Vacation&gt;().IgnoreAccessFilter().</summary>
+    /// <summary>Pre-filtered set pattern: the filter always applies; to skip it, use Set&lt;Vacation&gt;().IgnoreAccessFilter().</summary>
     public IQueryable<Vacation> VisibleVacations => Set<Vacation>().ApplyAccessFilter();
 
     public IAccessContext AccessContext => access;
@@ -79,11 +79,9 @@ public class TestDb(DbContextOptions<TestDb> options, IAccessContext access, Acc
 }
 
 /// <summary>
-/// Escenario: dos empresas.
-///  Empresa 1: Eng(1): Ana, Bea · Ops(2): Carl.   Empresa 2: Sales(3): Dani y también Ana (misma persona, otra empresa).
+/// The database provider of the run: ROWACCESS_PROVIDER = sqlite (default) | postgres | mysql | sqlserver. The whole suite
+/// runs against it; each TestEnv creates its own database and drops it afterwards.
 /// </summary>
-/// <summary>Proveedor de la ejecución: ROWACCESS_PROVIDER = sqlite (por defecto) | postgres | mysql | sqlserver. Toda la suite corre
-/// contra el proveedor elegido; cada TestEnv crea su propia base de datos y la borra al terminar.</summary>
 public static class TestProvider
 {
     public static string Name { get; } = (Environment.GetEnvironmentVariable("ROWACCESS_PROVIDER") ?? "sqlite").ToLowerInvariant();
@@ -93,11 +91,11 @@ public static class TestProvider
     private static readonly string Ms = Environment.GetEnvironmentVariable("ROWACCESS_SQLSERVER") ?? "Server=localhost;User Id=sa;Password=Pass@word1;TrustServerCertificate=true";
     private static readonly string My = Environment.GetEnvironmentVariable("ROWACCESS_MYSQL") ?? "Server=localhost;User=root;Password=my";
 
-    /// <summary>SQL sin las líneas de valores de parámetros que cada proveedor imprime en ToQueryString().</summary>
+    /// <summary>The SQL without the parameter value lines each provider prints in ToQueryString().</summary>
     public static string SqlBody(string sql) => string.Join("\n", sql.Split('\n')
         .Where(l => !l.StartsWith(".param") && !l.StartsWith("-- @") && !l.StartsWith("SET @")));
 
-    /// <summary>ROWACCESS_COLLECTION_MODE = MultipleParameters | Parameter | Constant (solo para probar proveedores).</summary>
+    /// <summary>ROWACCESS_COLLECTION_MODE = MultipleParameters | Parameter | Constant (only for provider testing).</summary>
     public static ParameterTranslationMode? CollectionMode { get; } =
         Enum.TryParse<ParameterTranslationMode>(Environment.GetEnvironmentVariable("ROWACCESS_COLLECTION_MODE"), out var m) ? m : null;
 
@@ -111,7 +109,7 @@ public static class TestProvider
                 var cs = $"{My};Database={database}";
                 b.UseMySql(cs, new MySqlServerVersion(new Version(8, 0, 36)), my =>
                 {
-                    // Configuración recomendada en MySQL: el fork Microting inlina las colecciones como constantes si no se indica.
+                    // Recommended MySQL setting: the Microting fork inlines collections as constants otherwise.
                     my.UseParameterizedCollectionMode(CollectionMode ?? ParameterTranslationMode.MultipleParameters);
                 });
                 break;
@@ -125,7 +123,7 @@ public sealed class TestEnv : IDisposable
     public SqliteConnection? Conn { get; }
     private readonly string _database = "ra_" + Guid.NewGuid().ToString("N")[..12];
 
-    /// <summary>Aplica el proveedor y la base de datos de este entorno (para contextos propios de los tests).</summary>
+    /// <summary>Applies this environment's provider and database (for test-specific contexts).</summary>
     public DbContextOptionsBuilder UseDatabase(DbContextOptionsBuilder b) { TestProvider.Use(b, Conn, _database); return b; }
     public AccessOptions Options { get; }
     public AccessQueryInterceptor? Interceptor { get; }
@@ -133,7 +131,7 @@ public sealed class TestEnv : IDisposable
     private readonly DbContextOptions<TestDb> _dbo;
 
     public int CompileCount { get { lock (_compileLog) return _compileLog.Count(m => m.Contains("QueryCompilationStarting")); } }
-    /// <summary>Texto de los comandos SQL ejecutados (para contar consultas).</summary>
+    /// <summary>The text of the executed SQL commands (to count queries).</summary>
     public IReadOnlyList<string> Commands { get { lock (_compileLog) return _compileLog.Where(m => m.Contains("CommandExecuted")).ToList(); } }
 
     public TestEnv(Action<AccessOptions>? tweak = null,
@@ -201,16 +199,16 @@ public sealed class TestEnv : IDisposable
             new Employee { Id = 5, CompanyId = 2, UserId = "ana", DepartmentId = 3, Name = "Ana (Sales)", Salary = 3100 });
 
         db.Vacations.AddRange(
-            new Vacation { Id = 1, CompanyId = 1, EmployeeId = 1, Reason = "Boda", IsPublic = false },
-            new Vacation { Id = 2, CompanyId = 1, EmployeeId = 1, Reason = "Viaje", IsPublic = true },
-            new Vacation { Id = 3, CompanyId = 1, EmployeeId = 2, Reason = "Baja médica", IsPublic = false },
-            new Vacation { Id = 4, CompanyId = 1, EmployeeId = 3, Reason = "Vacaciones", IsPublic = false },
-            new Vacation { Id = 5, CompanyId = 2, EmployeeId = 4, Reason = "Operación", IsPublic = false },
-            new Vacation { Id = 6, CompanyId = 2, EmployeeId = 5, Reason = "Verano", IsPublic = false });
+            new Vacation { Id = 1, CompanyId = 1, EmployeeId = 1, Reason = "Wedding", IsPublic = false },
+            new Vacation { Id = 2, CompanyId = 1, EmployeeId = 1, Reason = "Trip", IsPublic = true },
+            new Vacation { Id = 3, CompanyId = 1, EmployeeId = 2, Reason = "Sick leave", IsPublic = false },
+            new Vacation { Id = 4, CompanyId = 1, EmployeeId = 3, Reason = "Holiday", IsPublic = false },
+            new Vacation { Id = 5, CompanyId = 2, EmployeeId = 4, Reason = "Surgery", IsPublic = false },
+            new Vacation { Id = 6, CompanyId = 2, EmployeeId = 5, Reason = "Summer", IsPublic = false });
 
         db.Set<VacationNote>().AddRange(
-            new VacationNote { Id = 1, VacationId = 1, Text = "nota 1" },
-            new VacationNote { Id = 2, VacationId = 3, Text = "nota 3" });
+            new VacationNote { Id = 1, VacationId = 1, Text = "note 1" },
+            new VacationNote { Id = 2, VacationId = 3, Text = "note 3" });
         db.Documents.AddRange(
             new Document { Id = 1, WorkspaceId = WorkspaceA, Title = "A1" },
             new Document { Id = 2, WorkspaceId = WorkspaceA, Title = "A2" },
@@ -218,25 +216,25 @@ public sealed class TestEnv : IDisposable
 
         const string vac = "vacations.read", emp = "employees.read";
         db.Grants.AddRange(
-            // Empresa 1: ven su departamento; el motivo (Reason) queda oculto
+            // Company 1: users see their department; Reason is hidden
             AccessGrant.Create("u:ana", "1", vac, nameof(Vacation), AccessRule.ForScope("department", "Reason")),
             AccessGrant.Create("u:bea", "1", vac, nameof(Vacation), AccessRule.ForScope("department", "Reason")),
             AccessGrant.Create("u:carl", "1", vac, nameof(Vacation), AccessRule.ForScope("department", "Reason")),
-            // Empresa 2: Ana solo ve lo suyo, motivo visible
+            // Company 2: Ana only sees her own, Reason visible
             AccessGrant.Create("u:ana", "2", vac, nameof(Vacation), AccessRule.ForScope("own")),
-            // RR. HH. por rol, solo empresa 1
+            // HR by role, company 1 only
             AccessGrant.Create("r:hr", "1", vac, nameof(Vacation), AccessRule.All()),
-            // Valores explícitos (claves concretas)
+            // Explicit values (specific keys)
             AccessGrant.Create("u:luis", "1", vac, nameof(Vacation), AccessRule.ForValues("Id", new[] { 1, 3, 4 })),
-            // App M2M: todas las empresas (ContextKey null)
+            // M2M app: every company (null ContextKey)
             AccessGrant.Create("m:payroll", null, vac, nameof(Vacation), AccessRule.All()),
-            // Empleados: Ana solo a sí misma; Bea su departamento sin ver Salary
+            // Employees: Ana only herself; Bea her department without Salary
             AccessGrant.Create("u:ana", "1", emp, nameof(Employee), AccessRule.ForScope("own")),
             AccessGrant.Create("u:bea", "1", emp, nameof(Employee), AccessRule.ForScope("department", "Salary")));
         db.SaveChanges();
     }
 
-    /// <summary>Añade concesiones después del seed (para escenarios de un solo test).</summary>
+    /// <summary>Adds grants after seeding (for single-test scenarios).</summary>
     public void AddGrants(params AccessGrant[] grants)
     {
         using var db = new TestDb(_dbo, new AccessContext { Bypass = true }, Options);
@@ -244,7 +242,7 @@ public sealed class TestEnv : IDisposable
         db.SaveChanges();
     }
 
-    /// <summary>Varios contextos activos a la vez.</summary>
+    /// <summary>Several active contexts at once.</summary>
     public TestDb AsMany(string user, string[] contexts, string[]? roles = null, SubjectKind kind = SubjectKind.User)
     {
         var ac = new AccessContext { Subject = new AccessSubject(user, kind, roles), ContextKeys = contexts };
