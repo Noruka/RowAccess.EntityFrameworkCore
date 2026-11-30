@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `ModelBuilder.ApplyRowAccess()` maps the grant table.
 - `AccessOptions.ApplyModel(model)` checks the configuration against an EF model.
 - `UseRowAccess(AccessOptions)` on `DbContextOptionsBuilder`, and `AccessQueryProvider`: the access filter is applied automatically to every query on a protected entity, including `FromSql` roots, queries captured in lambdas, `Find` and the source of `ExecuteUpdate` / `ExecuteDelete` (with the rules of their action). `IgnoreAccessFilter()` is the audited way to skip it and `ApplyAccessFilter(action)` still applies the rules of a specific action.
+- `AccessOptions.CompiledQueries` (`CompiledQueryBehavior`): compiled queries (`EF.CompileQuery`, `EF.CompileAsyncQuery`) on protected entities throw by default; `Filter` runs them with the current subject's filter, and `AllowUnfiltered` runs them without access control and reports each execution with `AccessDecisions.CompiledUnfiltered`. `UseRowAccess` now also replaces EF Core's `QueryCompiler` (`AccessQueryCompiler`).
 
 ### Changed
 
