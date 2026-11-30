@@ -13,7 +13,8 @@ public class SaveChangesBenchmarks
 {
     private BenchEnvironment _env = null!;
     private Item[] _rows = null!;
-    private AccessGrant[] _values = null!, _scope = null!;
+    private AccessGrant[] _values = null!, _scope = null!, _codeScope = null!;
+    private string[] _codes = null!;
     private int[] _groups = null!;
     private int _toggle, _nextId = 10_000_000;
 
@@ -44,6 +45,8 @@ public class SaveChangesBenchmarks
         ];
         _values = Both(AccessRule.ForValues(nameof(Item.GroupId), _groups));
         _scope = Both(AccessRule.ForScope("group"));
+        _codeScope = Both(AccessRule.ForScope("code"));
+        _codes = BenchEnvironment.CodesOf(0).Distinct().ToArray();
     }
 
     [GlobalCleanup]
@@ -69,7 +72,7 @@ public class SaveChangesBenchmarks
         await using var tx = await db.Database.BeginTransactionAsync();
         for (var k = 0; k < Rows; k++)
         {
-            db.Items.Add(new Item { Id = Interlocked.Increment(ref _nextId), TenantId = BenchEnvironment.Tenant, OwnerId = 1, GroupId = _groups[k % _groups.Length], Amount = k });
+            db.Items.Add(new Item { Id = Interlocked.Increment(ref _nextId), TenantId = BenchEnvironment.Tenant, OwnerId = 1, GroupId = _groups[k % _groups.Length], Amount = k, Code = _codes[k % _codes.Length] });
         }
 
         var saved = await db.SaveChangesAsync();
@@ -94,4 +97,7 @@ public class SaveChangesBenchmarks
 
     [Benchmark(Description = "Insert, RowAccess scope")]
     public Task<int> InsertScope() => Insert(Mode.Explicit, _scope);
+
+    [Benchmark(Description = "Insert, RowAccess text scope")]
+    public Task<int> InsertCodeScope() => Insert(Mode.Explicit, _codeScope);
 }
