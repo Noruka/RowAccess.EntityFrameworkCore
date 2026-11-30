@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `AddRowAccess<TDbContext>()`: one registration with defaults (configuration classes from the DbContext assembly, interceptors through `ConfigureDbContext`, claims subject, EF grant store, 403 for contexts without grants, validation at startup).
+- `[RowAccess]` and `[RowAccessContext]` marker attributes.
+- `IEntityAccessConfiguration<T>`, `ApplyConfiguration` and `ApplyConfigurationsFromAssembly`.
+- `BindContextByConvention`, `EntityAccessBuilder.Named` and `WithoutContext`.
+- `Scope<TSource>` overload with property selectors.
+- `ContextFromHeader<TKey>` and `ContextFromRoute<TKey>`: typed context keys, 400 when a value does not parse; `AllowContextWithoutGrants()`.
+- `EntityNames(EntityNameStyle)` and `EntityNames(Func<Type, string>)` to choose how default entity names are derived.
+- `ModelBuilder.ApplyRowAccess()` maps the grant table.
+- `AccessOptions.ApplyModel(model)` checks the configuration against an EF model.
+
+### Changed
+
+- Default entity names are now the type name in lowercase (`Vacation` becomes `vacation`, permission `vacation.read`). Use `EntityNames(EntityNameStyle.TypeName)` to keep the previous behaviour.
+- `IAccessDbContext` is optional when the DbContext is registered with `AddDbContext`: the access context comes from the request scope.
+- `SaveChanges` validation now also runs for DbContexts that do not implement `IAccessDbContext`; without an access context, writes to protected entities are denied.
+
 ### Fixed
 
 - Security: on an entity with `BindContext`, a missing identity decision (`MissingDecision.Filter` or `Allow`) no longer replaces the context filter. An anonymous caller only sees rows of the active contexts, and without a context the `NoContext` decision also applies.

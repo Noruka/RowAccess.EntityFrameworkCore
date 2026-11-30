@@ -42,10 +42,25 @@ Subject keys in grants are `u:{id}` for users, `m:{id}` for machine clients and 
 
 ## Configuring entities
 
+Protection is opt-in: only the entities you declare are filtered. There are three ways to declare one, and they can be mixed:
+
+| Way | Example | Use it for |
+|---|---|---|
+| Marker attribute | `[RowAccess("vacation")]` on the class, `[RowAccessContext]` on the context property | Entities that only need a name and a context. |
+| Configuration class | `class VacationAccess : IEntityAccessConfiguration<Vacation>` | Scopes, paths and per-entity behaviors, keeping the domain free of RowAccess. |
+| Inline fluent API | `access.Entity<Vacation>("vacation", e => ...)` | Small models and tests. |
+
+Precedence: fluent configuration (inline or in a configuration class) wins over attributes, and attributes win over conventions.
+
+- **Attributes** are found in the EF model the first time a DbContext uses the options, or when `AccessOptions.ApplyModel(model)` is called. `[RowAccess]` is not inherited: mark each type of a hierarchy. `[RowAccess(ReadOnly = true)]` disables create, update and delete.
+- **Configuration classes** are applied with `ApplyConfigurationsFromAssembly(assembly)` (any constructor without parameters, public or not) or `ApplyConfiguration(new VacationAccess())`. `AddRowAccess<TDbContext>` scans the assembly of the DbContext.
+- **Context convention.** `BindContextByConvention("CompanyId")` binds every protected entity that has that property. `BindContext(...)` or `[RowAccessContext]` override it, and `.WithoutContext()` opts an entity out.
+- **Validation.** When the options meet an EF model, they check that context properties exist, that every scope used by an entity is registered and that scope sources are part of the model. Errors are reported together. `AddRowAccess<TDbContext>` runs this check at startup.
+
 ```csharp
 var access = new AccessOptions()
-    .Scope<Employee>("own",        nameof(Employee.UserId), nameof(Employee.Id),           nameof(Employee.CompanyId))
-    .Scope<Employee>("department", nameof(Employee.UserId), nameof(Employee.DepartmentId), nameof(Employee.CompanyId))
+    .Scope<Employee>("own",        e => e.UserId, e => e.Id,           context: e => e.CompanyId)
+    .Scope<Employee>("department", e => e.UserId, e => e.DepartmentId, context: e => e.CompanyId)
     .Entity<Vacation>("vacation", e => e
         .BindContext(v => v.CompanyId)
         .Scope("own", v => v.EmployeeId)
@@ -57,14 +72,14 @@ var access = new AccessOptions()
         .ReadOnly());
 ```
 
-- **Stable name.** `Entity<T>("vacation", ...)` stores grants under `vacation`. Renaming the class does not break existing grants, and two classes with the same name in different namespaces do not collide. Without a name, `typeof(T).Name` is used. Names must be unique.
+- **Stable name.** `Entity<T>("vacation", ...)`, `.Named("vacation")` or `[RowAccess("vacation")]` store grants under `vacation`. Renaming the class does not break existing grants, and two classes with the same name in different namespaces do not collide. Without a name, the type name is formatted with `EntityNames(...)`: lowercase by default (`VacationRequest` becomes `vacationrequest`), or `TypeName`, `CamelCase`, `KebabCase`, `SnakeCase`, or a custom `Func<Type, string>`. Default names change when the class is renamed, so give explicit names to entities with grants in production. Names must be unique.
 - **Permissions.** Each action gets `{name}.read`, `{name}.create`, `{name}.update` and `{name}.delete`. `.Read("x")`, `.Create("x")`, `.Update("x")` and `.Delete("x")` only rename a permission (`.Permission("x")` is the same as `.Read("x")`).
 - **Disabled actions.** `.Disable(AccessAction.Delete)` or `.ReadOnly()` deny an action whatever the grants say. The validator rejects grants for disabled actions.
 - **Listing permissions.** `EntityAccessConfig.EffectivePermissions` and `AccessOptions.GetConfigByName(name)` help build an administration UI.
 
 ### Scopes
 
-`Scope<TSource>(name, subjectProperty, valueProperty, contextProperty)` reads: "in `TSource`, the rows where `subjectProperty` equals the subject id (and `contextProperty` equals the active context) give the values of `valueProperty`". Each entity then says how it reaches that value with `.Scope(name, path)`. The result is translated as an `EXISTS` subquery, so it is always evaluated against current data.
+`Scope<TSource>(name, subject, value, context)` (property selectors, or property names as strings) reads: "in `TSource`, the rows where `subjectProperty` equals the subject id (and `contextProperty` equals the active context) give the values of `valueProperty`". Each entity then says how it reaches that value with `.Scope(name, path)`. The result is translated as an `EXISTS` subquery, so it is always evaluated against current data.
 
 Scopes are resolved inside the active context: if the same person has a different employee record in another company, each company uses its own record.
 
@@ -293,7 +308,7 @@ To keep grants somewhere else, implement `IAccessGrantStore` (and `IAccessGrantA
 
 ## DbContext pooling
 
-With `AddDbContextPool` or `AddPooledDbContextFactory`, the access context cannot be injected in the constructor. Implement `IPoolableAccessDbContext` and clear the context when the instance goes back to the pool:
+`AddRowAccess<TDbContext>` targets `AddDbContext`, where RowAccess reads the request's access context from the scoped service provider. With `AddDbContextPool` or `AddPooledDbContextFactory`, the access context cannot be injected in the constructor. Implement `IPoolableAccessDbContext` and clear the context when the instance goes back to the pool:
 
 ```csharp
 public class AppDb(DbContextOptions<AppDb> options) : DbContext(options), IPoolableAccessDbContext
@@ -314,6 +329,21 @@ Then lease instances through `AccessDbContextFactory<AppDb>`, registered as scop
 ## ASP.NET Core
 
 ```csharp
+builder.Services.AddDbContext<AppDb>(o => o.UseNpgsql(cs));
+
+builder.Services.AddRowAccess<AppDb>(
+    access => access.BindContextByConvention("CompanyId"),
+    r => r.ContextFromHeader<int>("X-Company").ContextFromClaim("company"));
+
+app.UseAuthentication();
+app.UseRowAccess();
+```
+
+`AddRowAccess<TDbContext>` registers everything with defaults: configuration classes from the DbContext assembly, the interceptors on `TDbContext` (through EF Core's `ConfigureDbContext`), `SubjectFromClaims()`, the EF grant store of `TDbContext` with caching, `RejectContextWithoutGrants()` and a check of the configuration against the model at startup. The DbContext does not need to implement `IAccessDbContext`: RowAccess takes the options from the interceptor and the access context from the request scope.
+
+For full control, build the options yourself and use the non-generic overload:
+
+```csharp
 builder.Services.AddRowAccess(access, r => r
     .SubjectFromClaims(userIdClaim: "sub", machineIdClaim: "client_id")
     .ContextFromHeader("X-Company")
@@ -322,16 +352,23 @@ builder.Services.AddRowAccess(access, r => r
     .CacheGrants(TimeSpan.FromMinutes(5)));
 
 builder.Services.AddDbContext<AppDb>((sp, o) => o.UseNpgsql(cs).UseRowAccess(sp));
-
-app.UseAuthentication();
-app.UseRowAccess();
 ```
 
 - **Subject resolvers**: `SubjectFromClaims(...)` (user id claim, role claim, machine client claim) or `Subject(http => ...)`.
-- **Context resolvers**: `ContextFromHeader` (several keys separated by commas), `ContextFromRoute`, `ContextFromClaim` (one claim per key) or `Context(http => ...)`. They run in order and the first one that returns keys wins.
-- **`RejectContextWithoutGrants()`** answers 403 when the request asks for a context in which the subject has no grant.
-- **Grant store**: `UseEfGrantStore<TDbContext>()` or `UseGrantStore(sp => ...)`.
+- **Context resolvers**: `ContextFromHeader` (several keys separated by commas), `ContextFromRoute`, `ContextFromClaim` (one claim per key) or `Context(http => ...)`. They run in order and the first one that returns keys wins, so `ContextFromHeader(...).ContextFromClaim(...)` uses the header when present and the token otherwise.
+- **Typed context keys**: `ContextFromHeader<int>("X-Company")` and `ContextFromRoute<Guid>("workspaceId")` answer 400 when a value does not parse as the key type.
+- **`RejectContextWithoutGrants()`** answers 403 when the request asks for a context in which the subject has no grant. It is on by default with `AddRowAccess<TDbContext>`; `AllowContextWithoutGrants()` turns it off.
+- **Grant store**: `UseEfGrantStore<TDbContext>()` or `UseGrantStore(sp => ...)`. Map the grant table with `modelBuilder.ApplyRowAccess()`.
 - **Middleware**: `UseRowAccess()` resolves the subject and contexts, loads the grants and fills the scoped `IAccessContext`. Register it after `UseAuthentication()`.
+
+### Is a context header safe?
+
+The client controls the header, so it only selects among the contexts the subject is already allowed to use:
+
+- Grants never cross contexts. A grant for company 1 opens no rows of company 2, so asking for company 2 without a grant there returns nothing.
+- With `RejectContextWithoutGrants()` (the default of `AddRowAccess<TDbContext>`), that request is answered with 403 instead.
+- A grant with a `null` context applies in every context by design; give it only to subjects that may see all of them.
+- Typed resolvers reject malformed values with 400 before any query runs.
 
 ### Grant caching and tenants
 

@@ -7,7 +7,7 @@ This document records the main design decisions of RowAccess.EntityFrameworkCore
 - **Grant table with structured JSON rules, not free-form expressions.** Rules can be validated, versioned and audited, and there is nothing to parse or inject.
 - **Scopes and entity mappings in code; assignments in the table.** Scopes are a contract of the application and change with deployments. Who gets which rule changes at runtime.
 - **Field rules with a closed set of operators.** They cover what an external rules engine would have offered. They are described by a JSON Schema and validated when a grant is written, not when a query runs.
-- **Stable entity names in grants.** `Entity<T>("name", ...)` (default `Type.Name`, must be unique). Renaming a class does not break grants and classes with the same name in different namespaces do not collide.
+- **Stable entity names in grants.** `Entity<T>("name", ...)` (by default the type name in lowercase, configurable with `EntityNames`; must be unique). Renaming a class does not break grants and classes with the same name in different namespaces do not collide.
 - **Default permissions `{entity}.{action}`.** Less configuration. `.Read("x")`, `.Create("x")` and so on only rename a permission. To make sure an action can never be opened by a grant, use `.Disable(...)` or `.ReadOnly()`.
 - **Named paths (`.Path`) for `Values` and `Fields` rules.** They model hierarchies without denormalising. Using the same name throughout a hierarchy keeps grants uniform.
 
@@ -49,6 +49,11 @@ This document records the main design decisions of RowAccess.EntityFrameworkCore
 - **Write concurrency is out of scope.** If a row changes between the check and the write, that is an application concern (concurrency tokens, transactions), as with any write.
 
 ## Integration
+
+- **Opt-in protection.** Only declared entities are filtered. Declaring is cheap (`[RowAccess]`, a configuration class or one fluent call), and an entity is never protected by accident.
+- **Attributes are markers, not the full configuration.** `[RowAccess]` and `[RowAccessContext]` cover the simple case. Attribute arguments must be constants, so scopes, paths and handlers stay in fluent code, where navigation paths are lambdas checked by the compiler. Fluent configuration wins over attributes, as in EF Core.
+- **Configuration classes** (`IEntityAccessConfiguration<T>` and assembly scanning) mirror EF Core's `IEntityTypeConfiguration<T>`, so the domain can stay free of RowAccess.
+- **One registration per DbContext.** `AddRowAccess<TDbContext>` adds the interceptors with EF Core's `ConfigureDbContext` and resolves the access context from the request scope, so `IAccessDbContext` is optional. Defaults are the safe ones (403 for contexts without grants, validation at startup) and every one can be changed.
 
 - **DbContext pooling through a scoped factory** that sets and clears the access context when an instance is leased and returned, following EF Core's guidance on state in pooled contexts, instead of constructor injection.
 - **Grant administration**: idempotent `Grant`, `Revoke` (by id, key or subject) and atomic `Replace` per key. Changes are visible when the `AccessContext` reloads its grants.

@@ -176,6 +176,7 @@ public sealed class TestEnv : IDisposable
 
     private static AccessOptions BuildOptions(Action<EntityAccessBuilder<Vacation>>? vacationExtra)
         => new AccessOptions()
+            .EntityNames(EntityNameStyle.TypeName)
             .Scope<Employee>("own", nameof(Employee.UserId), nameof(Employee.Id), nameof(Employee.CompanyId))
             .Scope<Employee>("department", nameof(Employee.UserId), nameof(Employee.DepartmentId), nameof(Employee.CompanyId))
             .Entity<Vacation>(e =>

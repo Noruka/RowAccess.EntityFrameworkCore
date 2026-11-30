@@ -50,7 +50,7 @@ internal static class AccessFilterBuilder
         };
         if (options.GetConfig(typeof(T)) is null)
         {
-            throw new InvalidOperationException($"{typeof(T).Name} is not registered with AccessOptions.Entity<T>().");
+            throw new InvalidOperationException($"{typeof(T).Name} is not protected: register it with AccessOptions.Entity<T>() or mark it with [RowAccess].");
         }
 
         var x = Expression.Parameter(typeof(T), "x");

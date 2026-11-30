@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -108,6 +109,42 @@ public sealed class RowAccessBuilder
     }
 
     /// <summary>
+    /// Resolves the context from a request header whose values must parse as <typeparamref name="TKey"/>. A value that
+    /// does not parse is answered with 400 Bad Request.
+    /// </summary>
+    /// <remarks>
+    /// The client controls the header, so it only chooses among the contexts the subject already has grants for: grants never
+    /// cross contexts, and <see cref="RejectContextWithoutGrants"/> answers 403 for any other context.
+    /// </remarks>
+    /// <typeparam name="TKey">The type of the context key, for example <see cref="int"/> or <see cref="Guid"/>.</typeparam>
+    /// <param name="header">The header name.</param>
+    /// <returns>This builder.</returns>
+    public RowAccessBuilder ContextFromHeader<TKey>(string header)
+        where TKey : IParsable<TKey>
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(header);
+        return Context(http => http.Request.Headers.TryGetValue(header, out var values)
+            ? Parsed<TKey>(values.SelectMany(v => (v ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)), header)
+            : null);
+    }
+
+    /// <summary>
+    /// Resolves the context from a route value that must parse as <typeparamref name="TKey"/>. A value that does not parse
+    /// is answered with 400 Bad Request.
+    /// </summary>
+    /// <typeparam name="TKey">The type of the context key.</typeparam>
+    /// <param name="routeValue">The route value name.</param>
+    /// <returns>This builder.</returns>
+    public RowAccessBuilder ContextFromRoute<TKey>(string routeValue)
+        where TKey : IParsable<TKey>
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(routeValue);
+        return Context(http => http.Request.RouteValues.TryGetValue(routeValue, out var value) && value?.ToString() is { Length: > 0 } key
+            ? Parsed<TKey>([key], routeValue)
+            : null);
+    }
+
+    /// <summary>
     /// Resolves the contexts from a claim. The claim may appear several times, once per context.
     /// </summary>
     /// <param name="claim">The claim type.</param>
@@ -131,6 +168,17 @@ public sealed class RowAccessBuilder
     {
         ArgumentNullException.ThrowIfNull(resolver);
         ContextResolvers.Add(resolver);
+        return this;
+    }
+
+    /// <summary>
+    /// Runs requests for contexts in which the subject has no grants; they return no protected rows. Turns off the
+    /// <see cref="RejectContextWithoutGrants"/> default of <c>AddRowAccess&lt;TDbContext&gt;</c>.
+    /// </summary>
+    /// <returns>This builder.</returns>
+    public RowAccessBuilder AllowContextWithoutGrants()
+    {
+        RejectUnknownContexts = false;
         return this;
     }
 
@@ -205,4 +253,22 @@ public sealed class RowAccessBuilder
 
         return partition;
     }
+
+    private static List<string> Parsed<TKey>(IEnumerable<string> keys, string source)
+        where TKey : IParsable<TKey>
+    {
+        var list = keys.ToList();
+        foreach (var key in list)
+        {
+            if (!TKey.TryParse(key, CultureInfo.InvariantCulture, out _))
+            {
+                throw new InvalidContextKeyException($"RowAccess: '{source}' must be a {typeof(TKey).Name}.");
+            }
+        }
+
+        return list;
+    }
 }
+
+/// <summary>A context key sent by the client does not have the expected type.</summary>
+internal sealed class InvalidContextKeyException(string message) : Exception(message);
