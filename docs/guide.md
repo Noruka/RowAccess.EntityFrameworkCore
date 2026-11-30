@@ -1,0 +1,360 @@
+# Usage guide
+
+This guide covers the main features of RowAccess.EntityFrameworkCore. The examples use an HR domain (companies, employees, departments, vacations) only as an illustration. For a first working setup, start with the [README](../README.md#quick-start).
+
+- [Core concepts](#core-concepts)
+- [Configuring entities](#configuring-entities)
+- [Rules](#rules)
+- [Contexts](#contexts)
+- [Actions and writes](#actions-and-writes)
+- [Navigations](#navigations)
+- [Denied columns](#denied-columns)
+- [Missing identity or context](#missing-identity-or-context)
+- [Bypass and IgnoreAccessFilter](#bypass-and-ignoreaccessfilter)
+- [Events](#events)
+- [Managing grants](#managing-grants)
+- [DbContext pooling](#dbcontext-pooling)
+- [ASP.NET Core](#aspnet-core)
+- [Provider notes](#provider-notes)
+- [Limitations](#limitations)
+
+## Core concepts
+
+| Concept | What it is | Where it lives |
+|---|---|---|
+| **Subject** | Who is asking: a user, a machine client, plus optional roles (`AccessSubject`). | Per request, in `IAccessContext`. |
+| **Context** | The integrator-defined boundary the request runs in: a company, a store, a project... Zero, one or several keys. | Per request, in `IAccessContext`. |
+| **Entity configuration** | Which entities are protected, their stable name, how they bind to the context and how they reach each scope. | Code (`AccessOptions`), at startup. |
+| **Scope** | A named relation between the subject and a value, such as "the departments I belong to". | Code (`AccessOptions.Scope`). |
+| **Permission** | A string per entity and action, by default `{entity}.{action}` (`vacation.read`). | Code; referenced by grants. |
+| **Grant** | A row saying "subject S, in context C, has permission P on entity E with rule R". | Database (`AccessGrant` table) or any `IAccessGrantStore`. |
+| **Rule** | A structured JSON document: `All`, `Values`, `Scope` or `Fields`, plus optional denied columns. | Inside each grant (`RuleJson`). |
+
+How grants combine:
+
+- Several grants for the same entity and action are combined with **OR**: the least restrictive rule wins.
+- The context is a hard **AND**: a grant for company 1 never opens rows of company 2.
+- With several active contexts, the filter is the **OR** of `(context AND rules of that context)`.
+- A grant with a `null` context applies in every active context.
+- No grant means no rows (deny by default).
+
+Subject keys in grants are `u:{id}` for users, `m:{id}` for machine clients and `r:{role}` for roles. `AccessSubject.GrantKeys()` returns all the keys of a subject.
+
+## Configuring entities
+
+```csharp
+var access = new AccessOptions()
+    .Scope<Employee>("own",        nameof(Employee.UserId), nameof(Employee.Id),           nameof(Employee.CompanyId))
+    .Scope<Employee>("department", nameof(Employee.UserId), nameof(Employee.DepartmentId), nameof(Employee.CompanyId))
+    .Entity<Vacation>("vacation", e => e
+        .BindContext(v => v.CompanyId)
+        .Scope("own", v => v.EmployeeId)
+        .Scope("department", v => v.Employee.DepartmentId))
+    .Entity<Employee>("employee", e => e
+        .BindContext(x => x.CompanyId)
+        .Scope("own", x => x.Id)
+        .Scope("department", x => x.DepartmentId)
+        .ReadOnly());
+```
+
+- **Stable name.** `Entity<T>("vacation", ...)` stores grants under `vacation`. Renaming the class does not break existing grants, and two classes with the same name in different namespaces do not collide. Without a name, `typeof(T).Name` is used. Names must be unique.
+- **Permissions.** Each action gets `{name}.read`, `{name}.create`, `{name}.update` and `{name}.delete`. `.Read("x")`, `.Create("x")`, `.Update("x")` and `.Delete("x")` only rename a permission (`.Permission("x")` is the same as `.Read("x")`).
+- **Disabled actions.** `.Disable(AccessAction.Delete)` or `.ReadOnly()` deny an action whatever the grants say. The validator rejects grants for disabled actions.
+- **Listing permissions.** `EntityAccessConfig.EffectivePermissions` and `AccessOptions.GetConfigByName(name)` help build an administration UI.
+
+### Scopes
+
+`Scope<TSource>(name, subjectProperty, valueProperty, contextProperty)` reads: "in `TSource`, the rows where `subjectProperty` equals the subject id (and `contextProperty` equals the active context) give the values of `valueProperty`". Each entity then says how it reaches that value with `.Scope(name, path)`. The result is translated as an `EXISTS` subquery, so it is always evaluated against current data.
+
+Scopes are resolved inside the active context: if the same person has a different employee record in another company, each company uses its own record.
+
+### Named paths
+
+`.Path(name, path)` lets `Values` and `Fields` rules filter on a property reached through references, without denormalising:
+
+```csharp
+.Entity<Payroll>("payroll", e => e
+    .BindContext(p => p.CompanyId)
+    .Path("WorkCenterId", p => p.Employee.WorkCenterId))
+```
+
+A rule `AccessRule.ForValues("WorkCenterId", [3, 5])` now works on both `Employee` (direct property) and `Payroll` (path). Paths can only follow properties and references, not collections, and the name cannot clash with an existing property.
+
+## Rules
+
+Rules are stored as JSON in `AccessGrant.RuleJson`. Create them with the factory methods:
+
+```csharp
+AccessRule.All();                                       // every row in the context
+AccessRule.ForScope("department");                      // rows reachable through a scope
+AccessRule.ForValues("DepartmentId", new[] { 1, 2 });   // a property (or named path) in a list
+AccessRule.ForFields(                                   // conditions combined with AND
+    FieldCondition.Of("Amount", FieldOperator.Between, 0, 1000),
+    FieldCondition.Of("Status", FieldOperator.In, "Open", "Approved"));
+```
+
+`All`, `ForScope` and `ForValues` take optional denied columns as the last arguments (see [Denied columns](#denied-columns)).
+
+Field operators form a closed set: `Eq`, `Ne`, `In`, `NotIn`, `Between`, `Gt`, `Ge`, `Lt`, `Le`, `IsNull` and `IsNotNull`. Strings are compared with `string.Compare`, which EF Core translates. Values are captured as SQL parameters.
+
+The JSON is camelCase and omits nulls. Its schema is [`schema/access-rule.schema.json`](../schema/access-rule.schema.json) (JSON Schema draft 2020-12), also shipped inside the NuGet package under `schema/`. Example:
+
+```json
+{ "version": 1, "kind": "Fields", "conditions": [ { "property": "Amount", "op": "Between", "values": [0, 1000] } ], "deniedColumns": [] }
+```
+
+Rules contain no free-form expressions, so there is nothing to parse or inject.
+
+## Contexts
+
+The library has no notion of "tenant". You decide what a context is and bind entities to it:
+
+```csharp
+.Entity<Document>("document", e => e.BindContext(d => d.WorkspaceId))
+```
+
+Context keys are strings in `IAccessContext` and in grants. They are converted to the property type with `IParsable<T>`, so `int`, `Guid`, `string`, enums and similar types work. A key that cannot be converted throws.
+
+Several contexts can be active at once:
+
+```csharp
+var context = new AccessContext { Subject = subject, ContextKeys = ["1", "2"] };
+```
+
+Each context applies only its own grants. An entity without `BindContext` is not restricted by context, but grants still only load for the active contexts (and `null`).
+
+## Actions and writes
+
+Every action has its own permission and grants.
+
+- **Read**: `ApplyAccessFilter()` adds the read filter to the query.
+- **Create**: on `SaveChanges`, each added row must satisfy the Create rule.
+- **Update**: on `SaveChanges`, the stored row must satisfy the Update rule **before** the change and the new values **after** it. You cannot move a row out of your scope.
+- **Delete**: on `SaveChanges`, the stored row must satisfy the Delete rule.
+
+`AccessSaveChangesInterceptor` performs these checks with one query per entity type and action (keys in batches), in both `SaveChanges` and `SaveChangesAsync`. Rules that navigate (`v.Employee.DepartmentId`) are resolved through foreign keys, and scopes through subqueries.
+
+### Denied writes
+
+By default a denied write throws `AccessDeniedException` and nothing is saved. You can skip only the denied rows instead, globally or per entity:
+
+```csharp
+access.OnWriteDenied = _ => WriteDeniedBehavior.Throw;   // default
+
+.Entity<Vacation>("vacation", e => e
+    .OnWriteDenied(ctx => ctx.Action == AccessAction.Delete
+        ? WriteDeniedBehavior.Skip                          // detach and keep saving the rest
+        : WriteDeniedBehavior.Throw))
+```
+
+`WriteDeniedContext` exposes the `EntityEntry`, the action, the reason and the access context. With `Skip`, an added row is detached and modified or deleted rows go back to `Unchanged`.
+
+### Bulk operations
+
+`ExecuteUpdate` and `ExecuteDelete` must start from the filter of their action:
+
+```csharp
+await db.Vacations
+    .ApplyAccessFilter(AccessAction.Delete)
+    .Where(v => v.Reason == "Test")
+    .ExecuteDeleteAsync();
+
+await db.Vacations
+    .ApplyAccessFilter(AccessAction.Update)
+    .ExecuteUpdateAsync(s => s.SetProperty(v => v.IsPublic, true));
+```
+
+Using the read filter for a bulk operation, or reading rows with a write filter, throws `AccessDeniedException`. Because bulk updates are not checked row by row, `ExecuteUpdate` cannot set columns that the Update rule depends on; use `SaveChanges` for that.
+
+Concurrency between the check and the write (the row changes in between) is an application concern: use concurrency tokens or transactions as for any other write.
+
+## Navigations
+
+Each entity keeps its own rules when reached through a navigation. The source row stays visible, and the data of a target row the subject cannot see comes back as `default`:
+
+```csharp
+// Ana sees her vacation; if she cannot read the employee, EmployeeName is null.
+var rows = await db.Vacations.ApplyAccessFilter()
+    .Select(v => new { v.Id, EmployeeName = v.Employee.Name })
+    .ToListAsync();
+```
+
+- **References** become `CASE WHEN <target filter> THEN <value> END`, in projections and also in `Where` and `OrderBy`, so the filter cannot be used as an oracle.
+- **Collections** are filtered: `e.Vacations` becomes `e.Vacations.Where(<filter>)`, including `Count`, `Any`, `Select` and `Include`.
+- `Include`, `ThenInclude`, `Join`, `GroupJoin`, `LeftJoin`, `RightJoin` and `GroupBy` are supported.
+- The library's own filter is never rewritten: a scope path such as `v => v.Employee.DepartmentId` is not affected by the rules of `Employee`.
+- Foreign keys are columns of the source: `v.EmployeeId` is visible, `v.Employee.Id` is not if the employee is hidden.
+
+Cases that would expose data without a filter fail closed:
+
+- Projecting a whole protected entity through a reference (`new { v.Employee }`) or a reference `Include` throws `DeniedColumnException`; project the columns you need.
+- A protected collection projected without `Select` throws `NotSupportedException`.
+- Navigating to a protected entity from an unprotected root throws `UnguardedQueryException`.
+- `AutoInclude` of a protected navigation throws unless you use `IgnoreAutoIncludes()` or an explicit `Include`.
+- Lazy loading is not supported.
+
+## Denied columns
+
+A rule can hide columns:
+
+```csharp
+AccessRule.ForScope("department", nameof(Vacation.Reason))
+```
+
+- In projections, a denied column is not selected and comes back as `default`.
+- In `Where`, `OrderBy`, join or grouping keys, or `EF.Property`, it throws `DeniedColumnException`. A condition is never dropped silently.
+- Materialising the whole entity while a column is denied throws and asks for a `Select`.
+- If any active rule hides a column, it is hidden for the whole query (union of denied columns).
+
+Column rules are kept intentionally simple: row filtering is the main feature, and per-row column visibility is not planned for now.
+
+## Missing identity or context
+
+When there is no subject or no context, the default is to deny (empty results):
+
+```csharp
+access.MissingIdentity = MissingIdentityBehavior.Deny;   // Deny | Throw | Allow
+access.MissingContext  = MissingIdentityBehavior.Deny;
+```
+
+Per entity, a handler can decide, including a custom predicate that goes to SQL:
+
+```csharp
+.Entity<Vacation>("vacation", e => e
+    .OnMissingIdentity(ctx => ctx.Reason == MissingReason.NoSubject
+        ? MissingDecision.Filter<Vacation>(v => v.IsPublic)
+        : MissingDecision.Deny))
+```
+
+`Throw` raises `AccessContextMissingException`.
+
+## Bypass and IgnoreAccessFilter
+
+- **Bypass**: `new AccessContext { Bypass = true }` skips every check. Use it for system tasks such as seeding or migrations. It is reported in the After event.
+- **IgnoreAccessFilter**: `db.Set<Vacation>().IgnoreAccessFilter()` skips the filter for one query, only if `AccessOptions.CanIgnoreAccessFilter` allows it for the current context. Otherwise it throws `AccessDeniedException`. It is reported in the After event with `Decision == AccessDecisions.Ignored`.
+
+```csharp
+access.CanIgnoreAccessFilter = (ctx, entityType) => ctx.Subject?.Roles?.Contains("auditor") == true;
+```
+
+### Pre-filtered sets
+
+To make the filter the default in your code, expose filtered sets from the `DbContext`:
+
+```csharp
+public IQueryable<Vacation> VisibleVacations => Set<Vacation>().ApplyAccessFilter();
+```
+
+Querying `Set<Vacation>()` directly still throws, so a missing filter is caught.
+
+## Events
+
+```csharp
+access.Events.OnBeforeAccessFilter += e =>
+{
+    if (e.Access.Subject?.Id == "system") e.Bypass = true;
+    else if (e.EntityType == typeof(Vacation)) e.AddPredicate<Vacation>(v => !v.IsArchived);
+};
+
+access.Events.OnAfterAccessFilter += e =>
+    logger.LogDebug("{Entity} {Action}: {Decision}, denied columns: {Columns}",
+        e.EntityType.Name, e.Action, e.Decision, string.Join(",", e.DeniedColumns));
+```
+
+The Before event can add predicates or bypass the filter. The After event reports the decision (one of the `AccessDecisions` constants), the final predicate and the denied columns, and `NavigatedFrom` when the entity was reached through a navigation. Use it for auditing and diagnostics.
+
+## Managing grants
+
+`IAccessGrantAdmin` changes grants. `EfAccessGrantAdmin` works on the `AccessGrant` table of your `DbContext`; map it like any other entity:
+
+```csharp
+modelBuilder.Entity<AccessGrant>().ToTable("AccessGrants");
+```
+
+```csharp
+var admin = new EfAccessGrantAdmin(db, access);   // passing AccessOptions enables validation
+var key = new AccessGrantKey("u:ana", "1", "vacation.read", "vacation");
+
+await admin.GrantAsync(key, AccessRule.ForScope("own"));            // idempotent
+await admin.ReplaceAsync(key, [AccessRule.ForScope("department")]); // atomic replace of everything under the key
+await admin.RevokeAsync(key);                                       // by key, or RevokeAsync(grantId)
+await admin.RevokeAllAsync("u:ana");                                // remove a subject everywhere
+```
+
+Grants are validated when they are written, not when they are queried: entity, permission, disabled actions, scope, properties and paths, operator arity, and conversion of each value to the property type. Invalid grants throw `AccessRuleValidationException` with the list of errors. You can also call `AccessGrantValidator.Validate` or `EnsureValid` yourself.
+
+An `AccessContext` that has already loaded its grants does not see later changes until `LoadGrantsAsync` runs again. In ASP.NET Core that happens on the next request, and the cache is invalidated automatically.
+
+To keep grants somewhere else, implement `IAccessGrantStore` (and `IAccessGrantAdmin` if needed). `InMemoryAccessGrantStore` is available for tests.
+
+## DbContext pooling
+
+With `AddDbContextPool` or `AddPooledDbContextFactory`, the access context cannot be injected in the constructor. Implement `IPoolableAccessDbContext` and clear the context when the instance goes back to the pool:
+
+```csharp
+public class AppDb(DbContextOptions<AppDb> options) : DbContext(options), IPoolableAccessDbContext
+{
+    private IAccessContext? _access;
+
+    public IAccessContext AccessContext => _access!;              // null is treated as "no identity"
+    public AccessOptions AccessOptions => this.GetAccessOptions(); // read from the registered interceptor
+    public void SetAccessContext(IAccessContext? access) => _access = access;
+
+    public override void Dispose() { _access = null; base.Dispose(); }
+    public override ValueTask DisposeAsync() { _access = null; return base.DisposeAsync(); }
+}
+```
+
+Then lease instances through `AccessDbContextFactory<AppDb>`, registered as scoped, which assigns the current `IAccessContext` on each lease. This follows the EF Core guidance on [managing state in pooled contexts](https://learn.microsoft.com/ef/core/performance/advanced-performance-topics#managing-state-in-pooled-contexts).
+
+## ASP.NET Core
+
+```csharp
+builder.Services.AddRowAccess(access, r => r
+    .SubjectFromClaims(userIdClaim: "sub", machineIdClaim: "client_id")
+    .ContextFromHeader("X-Company")
+    .RejectContextWithoutGrants()
+    .UseEfGrantStore<AppDb>()
+    .CacheGrants(TimeSpan.FromMinutes(5)));
+
+builder.Services.AddDbContext<AppDb>((sp, o) => o.UseNpgsql(cs).UseRowAccess(sp));
+
+app.UseAuthentication();
+app.UseRowAccess();
+```
+
+- **Subject resolvers**: `SubjectFromClaims(...)` (user id claim, role claim, machine client claim) or `Subject(http => ...)`.
+- **Context resolvers**: `ContextFromHeader` (several keys separated by commas), `ContextFromRoute`, `ContextFromClaim` (one claim per key) or `Context(http => ...)`. They run in order and the first one that returns keys wins.
+- **`RejectContextWithoutGrants()`** answers 403 when the request asks for a context in which the subject has no grant.
+- **Grant store**: `UseEfGrantStore<TDbContext>()` or `UseGrantStore(sp => ...)`.
+- **Middleware**: `UseRowAccess()` resolves the subject and contexts, loads the grants and fills the scoped `IAccessContext`. Register it after `UseAuthentication()`.
+
+### Grant caching and tenants
+
+Grants are cached with `HybridCache`, tagged by subject key, and invalidated by the registered `IAccessGrantAdmin` when grants change.
+
+If each tenant has its own database, the same subject key (`u:ana`) can exist in several tenants. Partition the cache so tenants never share entries:
+
+```csharp
+.CacheGrants(TimeSpan.FromMinutes(5),
+    partition: sp => sp.GetRequiredService<ITenantAccessor>().TenantId)
+```
+
+When a partition is configured and cannot be resolved for a request, the store throws instead of falling back to a shared entry.
+
+## Provider notes
+
+RowAccess produces plain LINQ and works with any EF Core 10 provider that can translate it.
+
+- **SQLite, PostgreSQL**: no special configuration. PostgreSQL sends collections as a single array parameter (`= ANY (@p)`).
+- **MySQL**: with `Microting.EntityFrameworkCore.MySql` (the official Pomelo provider has no EF Core 10 release yet), use `UseParameterizedCollectionMode(ParameterTranslationMode.MultipleParameters)`. Without it, `Values` rules are inlined as constants and each set of values compiles its own query.
+- **SQL Server**: supported by the test suite, not yet verified.
+
+## Limitations
+
+- Lazy loading is not supported (fails closed).
+- Columns can be hidden per query, not per row.
+- `ExecuteUpdate` cannot change columns its own Update rule depends on.
+- Grants changed during a request are visible from the next grant load.
+
+See [architecture](architecture.md) for how the filter works and [design decisions](design-decisions.md) for the reasons behind these choices.

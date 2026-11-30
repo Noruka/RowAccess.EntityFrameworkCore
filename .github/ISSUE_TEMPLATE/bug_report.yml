@@ -1,0 +1,53 @@
+name: Bug report
+description: Something does not work as documented.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. If the problem exposes rows or columns that should be hidden, or accepts a write that should be denied, **do not open a public issue**: follow the [security policy](https://github.com/Noruka/RowAccess.EntityFrameworkCore/blob/master/SECURITY.md) instead.
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: What happened, and what did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: The smallest entity configuration, grants and query that reproduce the problem. A failing test or a small repository is ideal.
+      render: csharp
+    validations:
+      required: true
+  - type: textarea
+    id: exception
+    attributes:
+      label: Exception or generated SQL
+      description: Full exception with stack trace, or the SQL from `ToQueryString()` if relevant.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: RowAccess version
+      placeholder: 10.0.0-preview.1
+    validations:
+      required: true
+  - type: dropdown
+    id: provider
+    attributes:
+      label: Database provider
+      options:
+        - SQLite
+        - PostgreSQL (Npgsql)
+        - MySQL
+        - SQL Server
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: EF Core, provider and .NET versions
+      placeholder: EF Core 10.0.0, Npgsql 10.0.0, .NET 10.0.100

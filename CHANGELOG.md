@@ -1,0 +1,31 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The major version is aligned with EF Core: `10.x` targets EF Core 10.
+
+## [Unreleased]
+
+## [10.0.0-preview.1]
+
+First public preview.
+
+### Added
+
+- Row-level access control for EF Core 10 with `ApplyAccessFilter()`: rules are translated to SQL by EF Core and work with any provider.
+- Rule kinds stored as structured JSON grants: `All`, `Values`, `Scope` and `Fields` (operators `Eq`, `Ne`, `In`, `NotIn`, `Between`, `Gt`, `Ge`, `Lt`, `Le`, `IsNull`, `IsNotNull`), with a JSON Schema in `schema/access-rule.schema.json`.
+- Separate `Read`, `Create`, `Update` and `Delete` actions with default permissions `{entity}.{action}`, `Disable()` and `ReadOnly()`.
+- Write validation in `SaveChanges` and `SaveChangesAsync` (batched), with `Throw` or `Skip` on denied writes, and guarded `ExecuteUpdate` / `ExecuteDelete`.
+- Integrator-defined contexts with `BindContext`, several active contexts and `IParsable` key conversion.
+- Navigation support: `Include`, `ThenInclude`, projections, `Join`, `GroupJoin`, `LeftJoin`, `RightJoin`, `GroupBy` and auto-includes.
+- Denied columns, merged across active rules.
+- Named paths (`.Path`) for rules on parent entities in a hierarchy.
+- Missing identity and missing context policies (`Deny`, `Throw`, `Allow`, custom filter).
+- `OnBeforeAccessFilter` and `OnAfterAccessFilter` events.
+- Audited opt-out with `IgnoreAccessFilter()` and `CanIgnoreAccessFilter`.
+- Grant administration (`IAccessGrantAdmin`, `EfAccessGrantAdmin`) with validation when grants are written.
+- DbContext pooling support with `IPoolableAccessDbContext` and `AccessDbContextFactory<TContext>`.
+- `RowAccess.EntityFrameworkCore.AspNetCore`: `AddRowAccess`, `UseRowAccess` middleware, subject and context resolvers, EF Core grant store and `HybridCache` grant caching with tenant partitioning.
+
+[Unreleased]: https://github.com/Noruka/RowAccess.EntityFrameworkCore/compare/v10.0.0-preview.1...HEAD
+[10.0.0-preview.1]: https://github.com/Noruka/RowAccess.EntityFrameworkCore/releases/tag/v10.0.0-preview.1
