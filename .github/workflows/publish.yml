@@ -1,34 +1,48 @@
 name: publish
 
-# Push a tag like v0.1.0 or v0.1.0-preview.1 to build, test, pack and publish to NuGet.
-# Requires the repository secret NUGET_API_KEY.
+# Push a tag such as v10.0.0-preview.1 to test, pack and publish both packages to nuget.org.
+# Authentication uses nuget.org Trusted Publishing (OIDC), so no API key is stored in the repository.
 on:
   push:
     tags: ["v*"]
-  workflow_dispatch:
 
 jobs:
   publish:
     runs-on: ubuntu-latest
+    environment: nuget
     permissions:
       contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-dotnet@v4
-        with: { dotnet-version: "10.0.x" }
+        with:
+          dotnet-version: "10.0.x"
+
       - name: Version from tag
-        if: startsWith(github.ref, 'refs/tags/v')
         run: echo "PKG_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
-      - run: dotnet test RowAccess.EntityFrameworkCore.slnx -c Release
-        env: { ROWACCESS_PROVIDER: sqlite }
+
+      - name: Test
+        run: dotnet test RowAccess.EntityFrameworkCore.slnx -c Release
+        env:
+          ROWACCESS_PROVIDER: sqlite
+
       - name: Pack
         run: |
-          VERSION_ARG=""
-          if [ -n "$PKG_VERSION" ]; then VERSION_ARG="-p:Version=$PKG_VERSION"; fi
-          dotnet pack src/RowAccess.EntityFrameworkCore -c Release -o artifacts $VERSION_ARG
-          dotnet pack src/RowAccess.EntityFrameworkCore.AspNetCore -c Release -o artifacts $VERSION_ARG
+          dotnet pack src/RowAccess.EntityFrameworkCore -c Release -o artifacts -p:Version="$PKG_VERSION"
+          dotnet pack src/RowAccess.EntityFrameworkCore.AspNetCore -c Release -o artifacts -p:Version="$PKG_VERSION"
+
       - uses: actions/upload-artifact@v4
-        with: { name: packages, path: artifacts/ }
-      - name: Push to NuGet
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: dotnet nuget push "artifacts/*.nupkg" --api-key "${{ secrets.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
+        with:
+          name: packages
+          path: artifacts/
+
+      - name: NuGet login (OIDC)
+        uses: NuGet/login@v1
+        id: login
+        with:
+          user: Noruka
+
+      - name: Push to nuget.org
+        run: dotnet nuget push "artifacts/*.nupkg" --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate

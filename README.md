@@ -15,7 +15,7 @@ Row-level access control for EF Core 10+. Declarative, context-aware rules that 
 - **Explicit, authorised opt-out** with `IgnoreAccessFilter()`.
 - **DbContext pooling** support.
 - **ASP.NET Core package**: `AddRowAccess`, subject/context resolvers (claims, header, route), EF grant store and `HybridCache` caching with tenant partitioning.
-- **Provider-agnostic**: tested on SQLite, PostgreSQL and MySQL (SQL Server in CI).
+- **Provider-agnostic**: tested on SQLite, PostgreSQL and MySQL.
 
 ## Packages
 
@@ -103,9 +103,16 @@ o.UseMySql(cs, version, my => my.UseParameterizedCollectionMode(ParameterTransla
 - `benchmarks/RowAccess.EntityFrameworkCore.Benchmarks` — BenchmarkDotNet suite.
 - `docs/` — design notes and decisions (Spanish).
 
+## Versioning
+
+Versions follow [SemVer 2.0](https://semver.org) and, like Microsoft's EF Core packages, the major version matches the
+EF Core major version it targets: `10.x` targets EF Core 10. Previews use the `-preview.N` suffix (for example
+`10.0.0-preview.1`), then `-rc.N`, then the stable `10.0.0`.
+
 ## Releasing
 
-Push a tag such as `v0.1.0-preview.1`: `.github/workflows/publish.yml` tests, packs (version taken from the tag, with symbols) and pushes both packages to NuGet. It needs the repository secret `NUGET_API_KEY`.
+Push a tag such as `v10.0.0-preview.1`. The `publish` workflow tests, packs both packages with the version taken from
+the tag (with symbols) and pushes them to nuget.org using Trusted Publishing, so no API key is stored.
 
 ## Build and test
 
@@ -113,7 +120,7 @@ Push a tag such as `v0.1.0-preview.1`: `.github/workflows/publish.yml` tests, pa
 dotnet test RowAccess.EntityFrameworkCore.slnx
 ```
 
-Pick the provider with `ROWACCESS_PROVIDER=sqlite|postgres|mysql|sqlserver` (see `.github/workflows/tests.yml` for connection strings).
+Pick the provider with `ROWACCESS_PROVIDER=sqlite|postgres|mysql|sqlserver` and its connection string in `ROWACCESS_PG`, `ROWACCESS_MYSQL` or `ROWACCESS_SQLSERVER` (see `tests/RowAccess.EntityFrameworkCore.Tests/TestEnv.cs`). SQLite needs nothing.
 
 Benchmarks:
 

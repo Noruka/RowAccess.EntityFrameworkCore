@@ -67,9 +67,9 @@ public class FieldPathTests
     [Fact]
     public void Path_configuration_errors()
     {
-        Assert.Throws<InvalidOperationException>(() =>
+        Assert.Throws<ArgumentException>(() =>
             new AccessOptions().Entity<Vacation>(e => e.Path("Reason", v => v.Employee.Name)));        // choca con una propiedad
-        Assert.Throws<InvalidOperationException>(() =>
+        Assert.Throws<ArgumentException>(() =>
             new AccessOptions().Entity<Vacation>(e => e.Path("Upper", v => v.Employee.Name.ToUpper()))); // no es una ruta
     }
 }
