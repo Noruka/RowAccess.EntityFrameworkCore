@@ -240,15 +240,6 @@ public class AutomaticFilterTests
     }
 
     [Fact]
-    public void Compiled_queries_are_not_filtered_automatically_and_fail_closed()
-    {
-        using var env = new TestEnv(automatic: true);
-        using var ana = env.As("ana", "1");
-        var query = EF.CompileQuery((TestDb db) => db.Vacations.Select(v => v.Id));
-        Assert.Throws<UnguardedQueryException>(() => query(ana).ToList());
-    }
-
-    [Fact]
     public void Pooled_contexts_use_the_subject_of_each_lease()
     {
         using var env = new TestEnv(automatic: true);

@@ -48,6 +48,12 @@ public sealed class AccessOptions
     public Func<WriteDeniedContext, WriteDeniedBehavior> OnWriteDenied { get; set; } = _ => WriteDeniedBehavior.Throw;
 
     /// <summary>
+    /// Gets or sets what happens when a compiled query (<c>EF.CompileQuery</c>, <c>EF.CompileAsyncQuery</c>) reads a protected
+    /// entity. The default is <see cref="CompiledQueryBehavior.Throw"/>.
+    /// </summary>
+    public CompiledQueryBehavior CompiledQueries { get; set; } = CompiledQueryBehavior.Throw;
+
+    /// <summary>
     /// Registers a named scope: rows of <typeparamref name="TSource"/> link a subject to a value, and a
     /// <see cref="RuleKind.Scope"/> rule allows the entity rows whose scope path matches one of those values.
     /// </summary>
