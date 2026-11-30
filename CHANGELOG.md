@@ -24,6 +24,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `IAccessDbContext` is optional when the DbContext is registered with `AddDbContext`: the access context comes from the request scope.
 - `SaveChanges` validation now also runs for DbContexts that do not implement `IAccessDbContext`; without an access context, writes to protected entities are denied.
 
+### Fixed
+
+- Security: on an entity with `BindContext`, a missing identity decision (`MissingDecision.Filter` or `Allow`) no longer replaces the context filter. An anonymous caller only sees rows of the active contexts, and without a context the `NoContext` decision also applies.
+- Query-syntax joins (`from ... join ... where ... select`) no longer throw `DeniedColumnException` when a joined entity has denied columns. Denied columns are still rejected in filters, ordering and keys, and returning whole entities with denied columns still throws, also inside anonymous types, collections or groupings.
+- The test suite runs on SQL Server: test entities use explicit keys (`ValueGeneratedNever`).
+
 ## [10.0.0-preview.1]
 
 First public preview.

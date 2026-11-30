@@ -290,15 +290,52 @@ public sealed class AccessQueryInterceptor : IQueryExpressionInterceptor
         public Expression Rewrite(Expression root)
         {
             var result = Visit(root);
-            var elem = ElementType(root.Type);
-            if (collector.Denied.TryGetValue(elem, out var d) && d.Count > 0)
-            {
-                throw new DeniedColumnException(
-                    $"The query returns whole {elem.Name} entities but some columns are denied ({string.Join(", ", d)}). Use Select.");
-            }
-
+            CheckMaterialized(ElementType(root.Type), new HashSet<Type>());
             return result;
         }
+
+        /// <summary>
+        /// Throws if the query result materializes a whole entity with denied columns, directly or inside an anonymous type,
+        /// a collection or a grouping.
+        /// </summary>
+        private void CheckMaterialized(Type type, HashSet<Type> seen)
+        {
+            if (!seen.Add(type))
+            {
+                return;
+            }
+
+            if (collector.Denied.TryGetValue(type, out var d) && d.Count > 0)
+            {
+                throw new DeniedColumnException(
+                    $"The query returns whole {type.Name} entities but some columns are denied ({string.Join(", ", d)}). Use Select.");
+            }
+
+            if (IsAnonymous(type))
+            {
+                foreach (var property in type.GetProperties())
+                {
+                    CheckMaterialized(property.PropertyType, seen);
+                }
+            }
+            else if (CollectionElement(type) is { } element)
+            {
+                CheckMaterialized(element, seen);
+            }
+
+            if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IGrouping<,>))
+            {
+                CheckMaterialized(type.GetGenericArguments()[0], seen);
+            }
+        }
+
+        /// <summary>
+        /// Anonymous types carry whole entities between operators, for example the transparent identifiers the compiler
+        /// generates for query syntax (<c>new { v, e }</c>). Their members are not navigations.
+        /// </summary>
+        private static bool IsAnonymous(Type type)
+            => type.IsGenericType && type.IsSealed && type.Name.Contains("AnonymousType", StringComparison.Ordinal)
+               && Attribute.IsDefined(type, typeof(System.Runtime.CompilerServices.CompilerGeneratedAttribute));
 
         protected override Expression VisitMethodCall(MethodCallExpression node)
         {
@@ -461,7 +498,8 @@ public sealed class AccessQueryInterceptor : IQueryExpressionInterceptor
             _ => null
         };
 
-        private bool IsReferenceNavigation(MemberExpression m) => m.Expression is not null && options.IsProtected(m.Type);
+        private bool IsReferenceNavigation(MemberExpression m)
+            => m.Expression is not null && options.IsProtected(m.Type) && !IsAnonymous(m.Member.DeclaringType!);
 
         /// <summary>Returns the rewritten navigation and the accumulated condition, including earlier navigations in the chain.</summary>
         private (Expression Nav, Expression Condition) GuardNavigation(MemberExpression nav)
@@ -532,7 +570,9 @@ public sealed class AccessQueryInterceptor : IQueryExpressionInterceptor
 
         protected override Expression VisitNew(NewExpression node)
         {
-            var args = node.Arguments.Select(Visit).ToArray();
+            // An entity passed whole into an anonymous type is carried, not materialized; CheckMaterialized covers the result.
+            var carrier = IsAnonymous(node.Type);
+            var args = node.Arguments.Select(a => carrier && a is ParameterExpression ? a : Visit(a)).ToArray();
             for (var i = 0; i < args.Length; i++)
             {
                 if (!node.Constructor!.GetParameters()[i].ParameterType.IsAssignableFrom(args[i]!.Type))
