@@ -14,7 +14,8 @@ Most applications end up with access checks spread across controllers and reposi
 
 - **Rules are data, not code.** Who can see what is stored as structured JSON grants in a table, so it can change at runtime, be validated and be audited. There are no free-form expressions to parse or inject.
 - **The shape of the rules is code.** Scopes such as "my department" and how each entity reaches them are declared once at startup.
-- **Fail closed.** Querying a protected entity without the access filter throws. A missing identity is denied by default. A denied column used in a `Where` throws instead of silently dropping the condition.
+- **Automatic filter.** With `UseRowAccess`, every query on a protected entity is filtered, including `FromSql` roots, subqueries and `ExecuteUpdate` / `ExecuteDelete`. `IgnoreAccessFilter()` is the audited way out.
+- **Fail closed.** A protected entity that cannot be filtered (for example in a compiled query) throws instead of being read unfiltered. A missing identity is denied by default. A denied column used in a `Where` throws instead of silently dropping the condition.
 
 ## Features
 
@@ -82,10 +83,8 @@ public class AppDb(DbContextOptions<AppDb> options, IAccessContext access, Acces
     public AccessOptions AccessOptions => accessOptions;
 }
 
-// When building the options:
-optionsBuilder.AddInterceptors(
-    new AccessQueryInterceptor(access),
-    new AccessSaveChangesInterceptor(access));
+// When building the options: interceptors plus the automatic filter.
+optionsBuilder.UseRowAccess(access);
 ```
 
 ### 3. Grant access
@@ -119,10 +118,12 @@ var context = new AccessContext
 await context.LoadGrantsAsync(new EfAccessGrantStore(db));
 
 // With `db` built using that context:
-var vacations = await db.Vacations
-    .ApplyAccessFilter()        // required: querying db.Vacations without it throws
+var vacations = await db.Vacations   // filtered automatically
     .OrderBy(v => v.Start)
     .ToListAsync();
+
+// Skip the filter (authorized through CanIgnoreAccessFilter and audited):
+var all = await db.Vacations.IgnoreAccessFilter().ToListAsync();
 ```
 
 The filter is plain SQL (`EXISTS` and parameters), so paging, projections and includes keep working as usual.

@@ -10,7 +10,7 @@ public class QueryShapeTests(ITestOutputHelper output)
     [Fact]
     public void Explicit_join_applies_both_sides_and_denied_columns_follow_projection_rules()
     {
-        using var env = new TestEnv();
+        using var env = new TestEnv(automatic: false);
         using var ana = env.As("ana", "1");
         using var bea = env.As("bea", "1");
 

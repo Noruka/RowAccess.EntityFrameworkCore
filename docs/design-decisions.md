@@ -24,11 +24,15 @@ This document records the main design decisions of RowAccess.EntityFrameworkCore
 - **Parameterised filters.** Per-user values are captured variables, so they do not pollute EF Core's query cache. Users whose rules have the same shape share one compiled query.
 - **`Values` rules without `EF.Parameter`.** The captured value is already a parameter, and this respects each provider's collection translation mode (EF Core 10: `IN (@p1, ...)`).
 - **Markers plus an `IQueryExpressionInterceptor`.** `ApplyAccessFilter` marks the query and the interceptor removes the markers and applies denied columns. The interceptor only runs when a query is compiled, so whatever affects its output travels as structure in the expression tree and is part of the cache key.
-- **Fail closed.** Querying a protected entity without `ApplyAccessFilter` throws. Without the interceptor, EF Core cannot translate the markers.
+- **Automatic filter through the query provider.** `UseRowAccess` replaces `IAsyncQueryProvider` with `AccessQueryProvider`, which runs `ApplyAccessFilter` on every unmarked protected root (with the Update or Delete rules for the source of `ExecuteUpdate` / `ExecuteDelete`) before EF Core extracts parameters and looks up the query cache. The resulting tree is the same as the explicit one, so cache isolation between subjects is the same: rule shape in the key, values as parameters. The interceptor alone cannot do this: it only runs on a cache miss and does not know which subject will execute the cached query later.
+- **The provider derives from `EntityQueryProvider` (internal API, `EF1001`).** It overrides only `Execute` and `ExecuteAsync`, whose signatures have been stable since EF Core 3. EF Core's own operators (`Include`, `AsNoTracking`...) check for that type, so a plain `IAsyncQueryProvider` decorator would disable them. Considered and rejected: replacing `IQueryCompiler` (much larger internal surface), a custom `DbSet<T>` through `IDbSetSource` (also internal and with a far larger surface), a cache-key generator plus runtime parameters (needs `QueryCompilationContext`, which the interceptor does not receive).
+- **Explicit mode is kept.** Registering only the interceptors keeps the previous behaviour; `ApplyAccessFilter(action)` and `IgnoreAccessFilter()` work in both modes.
+- **Fail closed.** Whatever the provider cannot see (compiled queries, queries built outside it) is still checked by the interceptor: querying a protected entity without a guard throws. Without the interceptor, EF Core cannot translate the markers.
+- **Raw SQL.** `FromSql*` roots are entity query roots and get the filter as any other root. `Database.SqlQuery*` and `Database.ExecuteSql*` do not target an entity type and are out of scope.
 - **Missing identity or context denies by default.** `Throw`, `Allow` or a per-entity handler (including a custom predicate that goes to SQL) are available.
 - **Before and After events.** Before can add predicates or bypass the filter; After reports the decision, the predicate and the denied columns.
 - **`IgnoreAccessFilter()` is opt-in and audited.** The integrator authorises it through `CanIgnoreAccessFilter`; it is never allowed by default.
-- **Automatic filtering through pre-filtered sets** exposed by the `DbContext`, instead of EF Core global query filters.
+- **Automatic filtering instead of EF Core global query filters.** Pre-filtered sets exposed by the `DbContext` remain an option in explicit mode.
 
 ## Navigations
 

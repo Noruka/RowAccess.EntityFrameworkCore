@@ -151,7 +151,7 @@ public class WriteTests(ITestOutputHelper output)
     [Fact]
     public void ExecuteDelete_and_ExecuteUpdate_need_the_filter_of_their_action()
     {
-        using var env = new TestEnv();
+        using var env = new TestEnv(automatic: false);
         env.AddGrants(
             G("u:ana", "2", Delete, AccessRule.ForScope("own")),
             G("u:ana", "1", Update, AccessRule.ForScope("own")));

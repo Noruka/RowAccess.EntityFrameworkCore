@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `UseRowAccess(AccessOptions)` on `DbContextOptionsBuilder`, and `AccessQueryProvider`: the access filter is applied automatically to every query on a protected entity, including `FromSql` roots, queries captured in lambdas, `Find` and the source of `ExecuteUpdate` / `ExecuteDelete` (with the rules of their action). `IgnoreAccessFilter()` is the audited way to skip it and `ApplyAccessFilter(action)` still applies the rules of a specific action.
+
+### Changed
+
+- `UseRowAccess(IServiceProvider)` in `RowAccess.EntityFrameworkCore.AspNetCore` now enables the automatic filter. Register the interceptors with `AddInterceptors` to keep the explicit mode.
+
 ## [10.0.0-preview.1]
 
 First public preview.
