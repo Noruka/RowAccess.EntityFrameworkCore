@@ -66,7 +66,7 @@ This document records the main design decisions of RowAccess.EntityFrameworkCore
 
 ## Providers
 
-- **MySQL on EF Core 10 uses the `Microting.EntityFrameworkCore.MySql` fork** until the official Pomelo provider supports EF Core 10. `UseParameterizedCollectionMode(MultipleParameters)` is recommended so that `Values` rules are sent as parameters.
+- **MySQL on EF Core 10 is supported through the `Microting.EntityFrameworkCore.MySql` fork**, because the official Pomelo provider has no EF Core 10 release yet. `UseParameterizedCollectionMode(MultipleParameters)` is recommended so that `Values` rules are sent as parameters.
 
 ## Rejected alternatives
 
