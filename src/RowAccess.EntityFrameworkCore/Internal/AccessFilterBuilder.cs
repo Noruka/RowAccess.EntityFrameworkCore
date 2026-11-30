@@ -207,6 +207,23 @@ internal static class AccessFilterBuilder
         else if (access.Subject is null)
         {
             (body, decision) = Missing(MissingReason.NoSubject);
+            if (config.ContextProperty is not null && !IsFalse(body))
+            {
+                // The context binding still applies: a missing identity never widens access beyond the active contexts.
+                if (access.ContextKeys.Count == 0)
+                {
+                    var (contextBody, contextDecision) = Missing(MissingReason.NoContext);
+                    body = And(body, contextBody);
+                    if (IsFalse(contextBody))
+                    {
+                        (body, decision) = (contextBody, contextDecision);
+                    }
+                }
+                else
+                {
+                    body = And(body, ContextsPredicate(entityType, x, config.ContextProperty, access.ContextKeys));
+                }
+            }
         }
         else if (config.ContextProperty is not null && access.ContextKeys.Count == 0)
         {
@@ -460,6 +477,20 @@ internal static class AccessFilterBuilder
             root,
             Expression.Quote(Expression.Lambda(condition, s)));
     }
+
+    /// <summary>Returns <c>x.Context == key1 || x.Context == key2 ...</c> for the active contexts.</summary>
+    private static Expression ContextsPredicate(Type entityType, ParameterExpression x, string property, IReadOnlyCollection<string> contextKeys)
+    {
+        var contextType = entityType.GetProperty(property)!.PropertyType;
+        foreach (var key in contextKeys)
+        {
+            ContextKeyConverter.Convert(key, contextType);
+        }
+
+        return contextKeys.Select(key => ContextPredicate(x, property, key)).Aggregate(Expression.OrElse);
+    }
+
+    private static bool IsFalse(Expression? body) => body is ConstantExpression { Value: false };
 
     private static Expression ContextPredicate(ParameterExpression x, string property, string contextKey)
     {

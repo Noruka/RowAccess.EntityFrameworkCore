@@ -75,6 +75,13 @@ public class TestDb(DbContextOptions<TestDb> options, IAccessContext access, Acc
         b.Entity<Vacation>().HasOne(v => v.Employee).WithMany(e => e.Vacations).HasForeignKey(v => v.EmployeeId);
         b.Entity<Department>().HasMany(d => d.Employees).WithOne().HasForeignKey(e => e.DepartmentId);
         b.Entity<AccessGrant>().ToTable("AccessGrants");
+
+        // The tests insert explicit keys, so no provider may generate them (SQL Server would require IDENTITY_INSERT).
+        b.Entity<Department>().Property(x => x.Id).ValueGeneratedNever();
+        b.Entity<Employee>().Property(x => x.Id).ValueGeneratedNever();
+        b.Entity<Vacation>().Property(x => x.Id).ValueGeneratedNever();
+        b.Entity<VacationNote>().Property(x => x.Id).ValueGeneratedNever();
+        b.Entity<Document>().Property(x => x.Id).ValueGeneratedNever();
     }
 }
 
@@ -91,9 +98,9 @@ public static class TestProvider
     private static readonly string Ms = Environment.GetEnvironmentVariable("ROWACCESS_SQLSERVER") ?? "Server=localhost;User Id=sa;Password=Pass@word1;TrustServerCertificate=true";
     private static readonly string My = Environment.GetEnvironmentVariable("ROWACCESS_MYSQL") ?? "Server=localhost;User=root;Password=my";
 
-    /// <summary>The SQL without the parameter value lines each provider prints in ToQueryString().</summary>
+    /// <summary>The SQL without the parameter value lines each provider prints in ToQueryString() (SQL Server prints DECLARE).</summary>
     public static string SqlBody(string sql) => string.Join("\n", sql.Split('\n')
-        .Where(l => !l.StartsWith(".param") && !l.StartsWith("-- @") && !l.StartsWith("SET @")));
+        .Where(l => !l.StartsWith(".param") && !l.StartsWith("-- @") && !l.StartsWith("SET @") && !l.StartsWith("DECLARE @")));
 
     /// <summary>ROWACCESS_COLLECTION_MODE = MultipleParameters | Parameter | Constant (only for provider testing).</summary>
     public static ParameterTranslationMode? CollectionMode { get; } =

@@ -89,7 +89,7 @@ public class ScenarioTests(ITestOutputHelper output)
         using (var env = new TestEnv(o => o.MissingIdentity = MissingIdentityBehavior.Allow))
         {
             using var anon = env.As(null, "1");
-            Assert.Equal(new[] { 1, 2, 3, 4, 5, 6 }, Ids(anon.Vacations.ApplyAccessFilter()));
+            Assert.Equal(new[] { 1, 2, 3, 4 }, Ids(anon.Vacations.ApplyAccessFilter())); // only the active context
         }
         using (var env = new TestEnv(vacationExtra: v =>
                    v.OnMissingIdentity(_ => MissingDecision.Filter<Vacation>(x => x.IsPublic))))
