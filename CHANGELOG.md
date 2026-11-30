@@ -31,6 +31,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Performance: `Values` rules on the same property are merged into one `IN` with the union of their values, so the cost and the compiled query no longer depend on the number of grants (100 grants: 11.7 to 2.2 ms per query on PostgreSQL). Grants are indexed by entity and permission once per `AccessContext`.
+- Performance: in `SaveChanges`, navigations are read once per distinct foreign key and scope checks of new values are batched into one query per 500 distinct key-like values (100 rows: 85 to 9 ms on PostgreSQL).
 - Performance: `SaveChanges` evaluated the new values of every row by compiling an expression; it now interprets it, which makes validating 100 rows with a values rule 4 to 10 times faster.
 - Security: on an entity with `BindContext`, a missing identity decision (`MissingDecision.Filter` or `Allow`) no longer replaces the context filter. An anonymous caller only sees rows of the active contexts, and without a context the `NoContext` decision also applies.
 - Query-syntax joins (`from ... join ... where ... select`) no longer throw `DeniedColumnException` when a joined entity has denied columns. Denied columns are still rejected in filters, ordering and keys, and returning whole entities with denied columns still throws, also inside anonymous types, collections or groupings.

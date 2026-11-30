@@ -37,8 +37,19 @@ public sealed class AccessContext : IAccessContext
     /// <inheritdoc />
     public bool Bypass { get; set; }
 
+    private IReadOnlyList<AccessGrant> _grants = [];
+    private Dictionary<(string Entity, string Permission), AccessGrant[]>? _index;
+
     /// <inheritdoc />
-    public IReadOnlyList<AccessGrant> Grants { get; private set; } = [];
+    public IReadOnlyList<AccessGrant> Grants
+    {
+        get => _grants;
+        private set
+        {
+            _grants = value;
+            _index = null;
+        }
+    }
 
     /// <summary>
     /// Replaces the loaded grants.
@@ -48,6 +59,21 @@ public sealed class AccessContext : IAccessContext
     {
         ArgumentNullException.ThrowIfNull(grants);
         Grants = grants.ToList();
+    }
+
+    /// <summary>
+    /// Returns the grants of an entity and permission, from an index built once per set of grants.
+    /// </summary>
+    internal IReadOnlyList<AccessGrant> GrantsFor(string entity, string permission)
+    {
+        var index = _index;
+        if (index is null)
+        {
+            index = _grants.GroupBy(g => (g.Entity, g.Permission)).ToDictionary(g => g.Key, g => g.ToArray());
+            _index = index;
+        }
+
+        return index.TryGetValue((entity, permission), out var grants) ? grants : [];
     }
 
     /// <summary>
