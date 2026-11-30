@@ -1,0 +1,36 @@
+# Decisiones de diseño (y por qué)
+
+- **Tabla de acceso + JSON estructurado** (no expresiones libres): se puede validar, versionar y auditar; no hay inyección ni parseo de código.
+- **Scopes y mapeos en código; asignaciones en tabla**: los scopes son contrato de la app (cambian con despliegue); a quién se asigna cambia en caliente.
+- **Contexto como AND duro** (antes "tenant"): la librería no sabe qué es un tenant; el integrador define el contexto (empresa, tienda, proyecto...) y, si quiere, lo ata a una propiedad con `BindContext(...)`. La clave se convierte con `IParsable<T>` (int, Guid, enum, string). Un permiso nunca cruza de contexto. Varias reglas en un contexto → OR (gana la menos restrictiva); varios contextos → OR de (tenant AND regla).
+- **Scopes relativos al sujeto, resueltos en el contexto activo**: "own"/"department" se calculan con la ficha del usuario en esa empresa (Ana en empresa 2 = otra ficha).
+- **Filtro parametrizado** (valores capturados / `EF.Parameter` en scopes): los valores por usuario no contaminan la caché de consultas de EF; usuarios con la misma forma de regla comparten compilación.
+- **Marcadores + interceptor (`IQueryExpressionInterceptor`)**: `ApplyAccessFilter` marca la consulta; el interceptor quita marcadores y aplica columnas denegadas. El interceptor corre solo al compilar, por eso lo denegado viaja como estructura del árbol (entra en la clave de caché).
+- **Fail-closed**: sin `ApplyAccessFilter` en entidad protegida → excepción; sin interceptor → EF no traduce el marcador.
+- **Columnas denegadas se omiten en proyecciones** (valor `default`, fuera del SQL); en Where/OrderBy/joins o entidad completa → excepción. Nunca se descarta una condición en silencio.
+- **Sin identidad/contexto**: Deny por defecto; Throw, Allow o handler por entidad (incluye filtro a SQL).
+- **Eventos Before/After**: Before puede añadir predicados o hacer bypass; After informa decisión, predicado y columnas denegadas.
+- **Administración de grants**: Grant idempotente, Revoke (id/clave/sujeto), Replace atómico por clave. Cambios visibles al recargar el AccessContext.
+- **Navegaciones: destino a default, la fila origen se mantiene** (elegido 2026-11-29): cada entidad aplica sus propias reglas; ocultar la fila origen haría que la regla de una entidad restringiera otra. Los filtros de destino se calculan en `ApplyAccessFilter` (conoce al usuario) y viajan como estructura del árbol; el interceptor los aplica al compilar. El filtro generado por la librería no se reescribe.
+- **Nombre estable de entidad** en los grants (`Entity<T>("nombre", ...)`, por defecto `Type.Name`, único): renombrar una clase no rompe los grants y no hay colisiones entre namespaces.
+- **`Values` sin `EF.Parameter`**: el valor capturado ya se parametriza y así se respeta el modo de colecciones del proveedor (EF10: `IN (@p1, ...)`).
+- **Primero filas, columnas después** (2026-11-29): lo que hay de columnas denegadas se mantiene, pero no se amplía (CASE por fila aplazado).
+- **Acciones separadas: lectura, creación, modificación y borrado** (2026-11-29, implementado): cada acción tiene su permiso (por defecto `{entidad}.{acción}`) y sus grants; sin grants se deniega y `Disable()`/`ReadOnly()` la cierran siempre. Modificar exige que la fila cumpla la regla antes y después. Al denegar, el integrador elige `Throw` o `Skip` (global o por entidad).
+- **`ExecuteUpdate` no puede modificar columnas de las que depende su regla**: no valida fila a fila, así que no puede mover filas fuera del ámbito; para eso está `SaveChanges`.
+- **Descartado: microsoft/RulesEngine como motor**: evalúa expresiones C# en texto (System.Linq.Dynamic.Core) compiladas a delegados en memoria; no produce un IQueryable traducible a SQL y reintroduce expresiones libres (CVE-2023-32571 en Dynamic LINQ). Se amplía el JSON estructurado propio (reglas por campo con operadores cerrados).
+- **Descartado**: RLS nativa de PostgreSQL como única vía (el requisito es agnóstico de BD y con columnas); filtros globales de EF por sí solos (forma fija, sin columnas, sin fail-closed).
+- **Varios contextos activos = OR de (contexto AND reglas de ese contexto)** (2026-11-29): permite "ver empresas 1 y 2" sin que un permiso cruce de una a otra.
+- **Reglas por campo con operadores cerrados** (2026-11-29): sustituyen la idea de un motor de reglas externo; se describen con JSON Schema y se validan al asignar, no al consultar.
+- **Pooling con factoría scoped** que asigna y limpia el contexto de acceso (patrón oficial de EF para estado en contextos agrupados), en vez de inyectarlo en el constructor.
+- **`IgnoreAccessFilter()` es opt-in y auditado**: lo autoriza el integrador (`CanIgnoreAccessFilter`), nunca por defecto.
+- **Filtro automático vía DbSets ya filtrados** (recomendado) en lugar de filtros globales de EF; la vía de filtro global con nombre queda como spike opcional.
+- **AutoInclude de entidades protegidas falla cerrado**: EF lo añade fuera de la vista del filtro; hay que usar `Include` filtrado o `IgnoreAutoIncludes()`.
+- **MySQL en EF10 con el fork Microting** mientras Pomelo oficial no publique EF10; se acepta que inline las colecciones.
+- **Concurrencia de escrituras fuera de alcance** (2026-11-29): es un problema de la app (tokens/transacciones), no de permisos.
+- **Descartado el filtro global con nombre de EF10** (2026-11-29).
+- **Validación de escrituras por lotes y async**: una consulta por tipo y acción, no una por fila.
+- **MySQL: `UseParameterizedCollectionMode(MultipleParameters)` recomendado** para que las reglas `Values` vayan como parámetros.
+- **Columnas denegadas: unión entre reglas activas** (2026-11-29): si alguna regla la oculta, se oculta en toda la consulta. Más restrictivo, nunca enseña de más; sin CASE por fila.
+- **Permisos por defecto `{entidad}.{acción}`** (2026-11-29, propuesta del usuario): menos configuración; los métodos Read()/Create()/... solo renombran. Para que una acción no se pueda abrir con un grant, `Disable()`/`ReadOnly()`.
+- **Tenant fuera de la librería; caché de grants con partición** (2026-11-29): con BD por tenant la caché se separa por tenant y falla cerrada si la partición no se resuelve.
+- **Rutas con nombre (`.Path`) para Values/Fields** (2026-11-29): jerarquías sin desnormalizar; mismo nombre de campo en toda la jerarquía para que los grants sean homogéneos.

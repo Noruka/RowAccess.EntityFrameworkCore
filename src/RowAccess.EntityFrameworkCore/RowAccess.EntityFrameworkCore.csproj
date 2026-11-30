@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>RowAccess</RootNamespace>
+    <PackageId>RowAccess.EntityFrameworkCore</PackageId>
+    <Description>Row-level access control for EF Core 10+. Declarative, context-aware rules that filter reads and guard writes, updates and deletes, with no dependency on a specific database provider.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\schema\access-rule.schema.json" Pack="true" PackagePath="schema\" />
+  </ItemGroup>
+
+</Project>

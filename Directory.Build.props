@@ -1,0 +1,15 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Authors>Shiruka_van</Authors>
+    <Copyright>Copyright (c) 2026 Shiruka_van</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/Noruka/RowAccess.EntityFrameworkCore</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/Noruka/RowAccess.EntityFrameworkCore</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>efcore;entityframeworkcore;row-level-security;access-control;authorization;multitenancy</PackageTags>
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <VersionSuffix>preview</VersionSuffix>
+  </PropertyGroup>
+</Project>
