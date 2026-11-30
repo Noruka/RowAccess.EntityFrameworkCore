@@ -68,14 +68,9 @@ public sealed class AccessQueryProvider : EntityQueryProvider
     internal Expression Prepare(Expression expression)
     {
         ArgumentNullException.ThrowIfNull(expression);
-        if (_currentContext.Context is not IAccessDbContext accessDb)
-        {
-            // Without access state there is nothing to apply; the interceptor still fails closed on protected roots.
-            return expression;
-        }
-
-        var options = accessDb.AccessOptions;
-        return new AutoFilter(this, _currentContext.Context, accessDb, options, WriteSource(expression)).Visit(expression);
+        var db = _currentContext.Context;
+        var (access, options) = AccessResolution.Resolve(db);
+        return new AutoFilter(this, db, access, options, WriteSource(expression)).Visit(expression);
     }
 
     /// <summary>
@@ -110,19 +105,14 @@ public sealed class AccessQueryProvider : EntityQueryProvider
 
     private static bool IsMarker(MethodCallExpression node) => node.Method.DeclaringType == typeof(AccessMarkers);
 
-    private static Expression ApplyTyped<T>(IAsyncQueryProvider provider, Expression root, DbContext db, IAccessDbContext accessDb, AccessAction action)
+    private static Expression ApplyTyped<T>(IAsyncQueryProvider provider, Expression root, DbContext db, IAccessContext access, AccessOptions options, AccessAction action)
         where T : class
-        => AccessFilterBuilder.Apply(
-            provider.CreateQuery<T>(root),
-            db,
-            accessDb.AccessContext ?? EmptyAccessContext.Instance,
-            accessDb.AccessOptions,
-            action).Expression;
+        => AccessFilterBuilder.Apply(provider.CreateQuery<T>(root), db, access, options, action).Expression;
 
     private sealed class AutoFilter(
         AccessQueryProvider provider,
         DbContext db,
-        IAccessDbContext accessDb,
+        IAccessContext access,
         AccessOptions options,
         (Expression Root, AccessAction Action)? writeSource) : ExpressionVisitor
     {
@@ -150,7 +140,7 @@ public sealed class AccessQueryProvider : EntityQueryProvider
             if (node is QueryRootExpression root && options.IsProtected(root.ElementType))
             {
                 var action = writeSource is { } w && ReferenceEquals(w.Root, node) ? w.Action : AccessAction.Read;
-                return (Expression)ApplyMethod.MakeGenericMethod(root.ElementType).Invoke(null, [provider, node, db, accessDb, action])!;
+                return (Expression)ApplyMethod.MakeGenericMethod(root.ElementType).Invoke(null, [provider, node, db, access, options, action])!;
             }
 
             return base.VisitExtension(node);

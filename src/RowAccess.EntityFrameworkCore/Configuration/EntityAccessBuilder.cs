@@ -16,6 +16,32 @@ public sealed class EntityAccessBuilder<T>
     internal EntityAccessConfig Config { get; } = new() { EntityType = typeof(T) };
 
     /// <summary>
+    /// Sets the stable name stored in <see cref="AccessGrant.Entity"/>. Renaming the class later does not break grants.
+    /// </summary>
+    /// <param name="name">The name. It must be unique.</param>
+    /// <returns>This builder.</returns>
+    public EntityAccessBuilder<T> Named(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        Config.Name = name;
+        Config.NameExplicit = true;
+        return this;
+    }
+
+    /// <summary>
+    /// Keeps the entity out of any context: neither <see cref="RowAccessContextAttribute"/> nor
+    /// <see cref="AccessOptions.BindContextByConvention"/> bind it.
+    /// </summary>
+    /// <returns>This builder.</returns>
+    public EntityAccessBuilder<T> WithoutContext()
+    {
+        Config.ContextProperty = null;
+        Config.ContextExplicit = false;
+        Config.NoContext = true;
+        return this;
+    }
+
+    /// <summary>
     /// Renames the read permission. Equivalent to <see cref="Read(string)"/>.
     /// </summary>
     /// <param name="permission">The permission.</param>
@@ -97,13 +123,9 @@ public sealed class EntityAccessBuilder<T>
     public EntityAccessBuilder<T> BindContext<TKey>(Expression<Func<T, TKey>> property)
     {
         ArgumentNullException.ThrowIfNull(property);
-        var body = property.Body is UnaryExpression { NodeType: ExpressionType.Convert } convert ? convert.Operand : property.Body;
-        if (body is not MemberExpression member || member.Expression != property.Parameters[0])
-        {
-            throw new ArgumentException("The context must be a direct property of the entity (x => x.Property).", nameof(property));
-        }
-
-        Config.ContextProperty = member.Member.Name;
+        Config.ContextProperty = PropertySelector.Name(property, nameof(property));
+        Config.ContextExplicit = true;
+        Config.NoContext = false;
         return this;
     }
 
@@ -111,7 +133,7 @@ public sealed class EntityAccessBuilder<T>
     /// Defines how this entity reaches the value of a scope.
     /// </summary>
     /// <typeparam name="TValue">The value type.</typeparam>
-    /// <param name="scope">The scope name registered with <see cref="AccessOptions.Scope{TSource}"/>.</param>
+    /// <param name="scope">The scope name registered with <see cref="AccessOptions.Scope{TSource}(string, string, string, string?)"/>.</param>
     /// <param name="path">The path, for example <c>v =&gt; v.Employee.DepartmentId</c>.</param>
     /// <returns>This builder.</returns>
     public EntityAccessBuilder<T> Scope<TValue>(string scope, Expression<Func<T, TValue>> path)

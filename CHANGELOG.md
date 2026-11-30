@@ -8,11 +8,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `AddRowAccess<TDbContext>()`: one registration with defaults (configuration classes from the DbContext assembly, interceptors through `ConfigureDbContext`, claims subject, EF grant store, 403 for contexts without grants, validation at startup).
+- `[RowAccess]` and `[RowAccessContext]` marker attributes.
+- `IEntityAccessConfiguration<T>`, `ApplyConfiguration` and `ApplyConfigurationsFromAssembly`.
+- `BindContextByConvention`, `EntityAccessBuilder.Named` and `WithoutContext`.
+- `Scope<TSource>` overload with property selectors.
+- `ContextFromHeader<TKey>` and `ContextFromRoute<TKey>`: typed context keys, 400 when a value does not parse; `AllowContextWithoutGrants()`.
+- `EntityNames(EntityNameStyle)` and `EntityNames(Func<Type, string>)` to choose how default entity names are derived.
+- `ModelBuilder.ApplyRowAccess()` maps the grant table.
+- `AccessOptions.ApplyModel(model)` checks the configuration against an EF model.
 - `UseRowAccess(AccessOptions)` on `DbContextOptionsBuilder`, and `AccessQueryProvider`: the access filter is applied automatically to every query on a protected entity, including `FromSql` roots, queries captured in lambdas, `Find` and the source of `ExecuteUpdate` / `ExecuteDelete` (with the rules of their action). `IgnoreAccessFilter()` is the audited way to skip it and `ApplyAccessFilter(action)` still applies the rules of a specific action.
 
 ### Changed
 
-- `UseRowAccess(IServiceProvider)` in `RowAccess.EntityFrameworkCore.AspNetCore` now enables the automatic filter. Register the interceptors with `AddInterceptors` to keep the explicit mode.
+- Default entity names are now the type name in lowercase (`Vacation` becomes `vacation`, permission `vacation.read`). Use `EntityNames(EntityNameStyle.TypeName)` to keep the previous behaviour.
+- `IAccessDbContext` is optional when the DbContext is registered with `AddDbContext`: the access context comes from the request scope.
+- `SaveChanges` validation now also runs for DbContexts that do not implement `IAccessDbContext`; without an access context, writes to protected entities are denied.
+- `UseRowAccess(IServiceProvider)` and `AddRowAccess<TDbContext>()` in `RowAccess.EntityFrameworkCore.AspNetCore` now enable the automatic filter. Register the interceptors with `AddInterceptors` to keep the explicit mode.
 
 ### Fixed
 

@@ -12,7 +12,7 @@ public static class AccessQueryableExtensions
     /// Returns the rows of <paramref name="set"/> the current subject may read.
     /// </summary>
     /// <typeparam name="T">The entity type.</typeparam>
-    /// <param name="set">The set. Its DbContext must implement <see cref="IAccessDbContext"/>.</param>
+    /// <param name="set">The set. Its DbContext implements <see cref="IAccessDbContext"/> or is registered with dependency injection and the RowAccess interceptors.</param>
     /// <returns>The filtered query.</returns>
     /// <example>
     /// <code>var ids = await db.Orders.ApplyAccessFilter().Select(o =&gt; o.Id).ToListAsync();</code>
@@ -25,7 +25,7 @@ public static class AccessQueryableExtensions
     /// Returns the rows of <paramref name="set"/> the current subject may access with <paramref name="action"/>.
     /// </summary>
     /// <typeparam name="T">The entity type.</typeparam>
-    /// <param name="set">The set. Its DbContext must implement <see cref="IAccessDbContext"/>.</param>
+    /// <param name="set">The set. Its DbContext implements <see cref="IAccessDbContext"/> or is registered with dependency injection and the RowAccess interceptors.</param>
     /// <param name="action">
     /// The action. <see cref="AccessAction.Update"/> and <see cref="AccessAction.Delete"/> are only valid as the source of
     /// <c>ExecuteUpdate</c> and <c>ExecuteDelete</c>. <see cref="AccessAction.Create"/> is not valid: creation is checked in
@@ -36,15 +36,16 @@ public static class AccessQueryableExtensions
         where T : class
     {
         ArgumentNullException.ThrowIfNull(set);
-        var (db, accessDb) = GetAccessDbContext(set);
-        return AccessFilterBuilder.Apply(set, db, accessDb.AccessContext ?? EmptyAccessContext.Instance, accessDb.AccessOptions, action);
+        var db = GetDbContext(set);
+        var (access, options) = AccessResolution.Resolve(db);
+        return AccessFilterBuilder.Apply(set, db, access, options, action);
     }
 
     /// <summary>
     /// Returns every row, skipping the access filter, like <c>IgnoreQueryFilters()</c>.
     /// </summary>
     /// <typeparam name="T">The entity type.</typeparam>
-    /// <param name="set">The set. Its DbContext must implement <see cref="IAccessDbContext"/>.</param>
+    /// <param name="set">The set. Its DbContext implements <see cref="IAccessDbContext"/> or is registered with dependency injection and the RowAccess interceptors.</param>
     /// <returns>The unfiltered query.</returns>
     /// <exception cref="AccessDeniedException"><see cref="AccessOptions.CanIgnoreAccessFilter"/> does not allow it.</exception>
     /// <remarks>
@@ -57,8 +58,9 @@ public static class AccessQueryableExtensions
         where T : class
     {
         ArgumentNullException.ThrowIfNull(set);
-        var (db, accessDb) = GetAccessDbContext(set);
-        return AccessFilterBuilder.Apply(set, db, accessDb.AccessContext ?? EmptyAccessContext.Instance, accessDb.AccessOptions, ignore: true);
+        var db = GetDbContext(set);
+        var (access, options) = AccessResolution.Resolve(db);
+        return AccessFilterBuilder.Apply(set, db, access, options, ignore: true);
     }
 
     /// <summary>
@@ -78,15 +80,11 @@ public static class AccessQueryableExtensions
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(access);
         ArgumentNullException.ThrowIfNull(options);
+        options.ApplyModel(db.Model);
         return AccessFilterBuilder.Apply(query, db, access, options);
     }
 
-    private static (DbContext Db, IAccessDbContext AccessDb) GetAccessDbContext<T>(DbSet<T> set)
+    private static DbContext GetDbContext<T>(DbSet<T> set)
         where T : class
-    {
-        var db = ((IInfrastructure<IServiceProvider>)set).GetService<ICurrentDbContext>().Context;
-        return db is IAccessDbContext accessDb
-            ? (db, accessDb)
-            : throw new InvalidOperationException($"{db.GetType().Name} must implement IAccessDbContext to use this method.");
-    }
+        => ((IInfrastructure<IServiceProvider>)set).GetService<ICurrentDbContext>().Context;
 }

@@ -17,7 +17,7 @@ flowchart TB
     end
 
     subgraph APP["Your application"]
-        D["DbContext : IAccessDbContext<br/>exposes AccessContext and AccessOptions"]
+        D["DbContext<br/>IAccessDbContext, or the request scope through AddDbContext"]
         E["Query code<br/>db.Orders (filtered automatically)"]
     end
 
@@ -54,7 +54,7 @@ sequenceDiagram
     participant MW as UseRowAccess middleware
     participant Ctx as AccessContext (scoped)
     participant Store as Grant store (cached)
-    participant Db as DbContext (IAccessDbContext)
+    participant Db as DbContext
     participant RA as ApplyAccessFilter + interceptors
     participant SQL as Database
 
@@ -108,7 +108,7 @@ Because the interceptor only runs at compile time, everything that changes its o
 
 ## Writing data
 
-`AccessSaveChangesInterceptor` runs inside `SaveChanges` and `SaveChangesAsync`. It reads the `IAccessContext` from the `DbContext` (through `IAccessDbContext`) and, for each protected entity type and action:
+`AccessSaveChangesInterceptor` runs inside `SaveChanges` and `SaveChangesAsync`. It reads the `IAccessContext` from the `DbContext` (through `IAccessDbContext` when implemented, otherwise from the application service provider that `AddDbContext` attaches) and, for each protected entity type and action:
 
 - **Added**: checks the new row against the Create rule.
 - **Modified**: checks the stored row (queried by key) and the new values against the Update rule.

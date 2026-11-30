@@ -50,52 +50,84 @@ Namespaces match the package names.
 
 The example uses a small HR domain (employees, departments and vacations). It is only an illustration: the library has no domain concepts of its own.
 
-### 1. Declare the rules
+### 1. Choose the protected entities
+
+Protection is opt-in. Mark an entity with an attribute, or keep your domain free of RowAccess and use a configuration class (next step). Both can be mixed; fluent configuration wins.
 
 ```csharp
 using RowAccess.EntityFrameworkCore;
 
-var access = new AccessOptions()
-    // A scope says what the subject "is" or "belongs to". Here: the departments of the employee
-    // record whose UserId is the current subject, within the active company.
-    .Scope<Employee>("department",
-        subjectProperty: nameof(Employee.UserId),
-        valueProperty: nameof(Employee.DepartmentId),
-        contextProperty: nameof(Employee.CompanyId))
-    // Default permissions are vacation.read, vacation.create, vacation.update and vacation.delete.
-    .Entity<Vacation>("vacation", e => e
-        .BindContext(v => v.CompanyId)                         // rows always belong to the active company
-        .Scope("department", v => v.Employee.DepartmentId)    // how a vacation reaches a department
-        .Disable(AccessAction.Delete));                       // nobody can delete, whatever the grants say
+[RowAccess("vacation")]                  // stable name stored in grants; the lowercase type name when omitted
+public class Vacation
+{
+    public int Id { get; set; }
+    [RowAccessContext] public int CompanyId { get; set; }   // rows always belong to the active company
+    public int EmployeeId { get; set; }
+    public Employee Employee { get; set; } = null!;
+}
 ```
 
-### 2. Wire it into your DbContext
+### 2. Add rules that need code (optional)
+
+Scopes, paths and per-entity behaviors go in a class per entity, like EF Core's `IEntityTypeConfiguration<T>`. An entity configured this way does not need the attribute; set its stable name with `.Named("vacation")`.
 
 ```csharp
-public class AppDb(DbContextOptions<AppDb> options, IAccessContext access, AccessOptions accessOptions)
-    : DbContext(options), IAccessDbContext
+public sealed class VacationAccess : IEntityAccessConfiguration<Vacation>
+{
+    public void Configure(EntityAccessBuilder<Vacation> e) => e
+        .Scope("department", v => v.Employee.DepartmentId)   // how a vacation reaches a department
+        .Disable(AccessAction.Delete);                       // nobody can delete, whatever the grants say
+}
+```
+
+### 3. Register it
+
+The DbContext needs no RowAccess code besides mapping the grant table:
+
+```csharp
+public class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
 {
     public DbSet<Employee> Employees => Set<Employee>();
     public DbSet<Vacation> Vacations => Set<Vacation>();
-    public DbSet<AccessGrant> AccessGrants => Set<AccessGrant>();
 
-    public IAccessContext AccessContext => access;
-    public AccessOptions AccessOptions => accessOptions;
+    protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.ApplyRowAccess();
 }
-
-// When building the options: interceptors plus the automatic filter.
-optionsBuilder.UseRowAccess(access);
 ```
 
-### 3. Grant access
+```csharp
+using RowAccess.EntityFrameworkCore.AspNetCore;
 
-Grants are rows of the `AccessGrant` table: subject, context, permission, entity and a JSON rule.
+builder.Services.AddDbContext<AppDb>(o => o.UseNpgsql(connectionString));
+
+builder.Services.AddRowAccess<AppDb>(
+    access => access
+        .BindContextByConvention("CompanyId")                // optional: every protected entity with CompanyId
+        .Scope<Employee>("department", e => e.UserId, e => e.DepartmentId, context: e => e.CompanyId),
+    r => r.ContextFromHeader<int>("X-Company"));             // typed: 400 if it does not parse, 403 without grants
+
+var app = builder.Build();
+app.UseAuthentication();
+app.UseRowAccess();                                          // after authentication
+```
+
+`AddRowAccess<AppDb>` applies these defaults, and each one can be changed:
+
+| Default | Change it with |
+|---|---|
+| Configuration classes in the assembly of `AppDb` are applied; `[RowAccess]` entities are protected. | `access.ApplyConfigurationsFromAssembly(...)`, `access.Entity<T>(...)` |
+| Interceptors and the automatic filter are added to `AppDb` (EF Core `ConfigureDbContext`). | `AddRowAccess(options, ...)` and `.UseRowAccess(sp)` for full control |
+| The subject comes from the `sub`, role and `client_id` claims. | `r.SubjectFromClaims(...)`, `r.Subject(...)` |
+| Grants are read from the `AccessGrant` table of `AppDb` and cached with `HybridCache` for 5 minutes. | `r.UseGrantStore(...)`, `r.CacheGrants(...)` |
+| A context in which the subject has no grant is answered with 403. | `r.AllowContextWithoutGrants()` |
+| The configuration is checked against the EF model at startup. | Errors are thrown with the full list of problems. |
+
+### 4. Grant access
+
+Grants are rows of the `AccessGrant` table: subject, context, permission, entity and a JSON rule. The default permissions are `{entity}.read`, `{entity}.create`, `{entity}.update` and `{entity}.delete`.
 
 ```csharp
-var admin = new EfAccessGrantAdmin(db, access);   // validates every grant against the configuration
-
 // Ana can read vacations of her own department in company 1.
-await admin.GrantAsync(
+await admin.GrantAsync(   // IAccessGrantAdmin, registered by AddRowAccess; it validates every grant
     new AccessGrantKey(SubjectKey: "u:ana", ContextKey: "1", Permission: "vacation.read", Entity: "vacation"),
     AccessRule.ForScope("department"));
 
@@ -107,20 +139,12 @@ await admin.GrantAsync(
 
 Subject keys are `u:{id}` for users, `m:{id}` for machine clients and `r:{role}` for roles.
 
-### 4. Query
+### 5. Query
 
 ```csharp
-var context = new AccessContext
-{
-    Subject = new AccessSubject("ana", SubjectKind.User, Roles: ["employee"]),
-    ContextKey = "1",
-};
-await context.LoadGrantsAsync(new EfAccessGrantStore(db));
-
-// With `db` built using that context:
-var vacations = await db.Vacations   // filtered automatically
-    .OrderBy(v => v.Start)
-    .ToListAsync();
+app.MapGet("/vacations", (AppDb db) => db.Vacations   // filtered automatically
+    .OrderBy(v => v.Id)
+    .ToListAsync());
 
 // Skip the filter (authorized through CanIgnoreAccessFilter and audited):
 var all = await db.Vacations.IgnoreAccessFilter().ToListAsync();
@@ -128,28 +152,27 @@ var all = await db.Vacations.IgnoreAccessFilter().ToListAsync();
 
 The filter is plain SQL (`EXISTS` and parameters), so paging, projections and includes keep working as usual.
 
-### ASP.NET Core
+### Without ASP.NET Core
+
+The core package works with any host. Build the options yourself, register RowAccess with `UseRowAccess` and give the DbContext its access context through `IAccessDbContext`:
 
 ```csharp
-using RowAccess.EntityFrameworkCore.AspNetCore;
+var access = new AccessOptions()
+    .ApplyConfigurationsFromAssembly(typeof(AppDb).Assembly)
+    .Entity<Employee>("employee", e => e.BindContext(x => x.CompanyId));
 
-builder.Services.AddRowAccess(access, r => r
-    .SubjectFromClaims()                  // "sub" claim + role claims; "client_id" for machine clients
-    .ContextFromHeader("X-Company")       // the context is whatever you define
-    .RejectContextWithoutGrants()         // 403 if the subject has no grant in the requested context
-    .UseEfGrantStore<AppDb>()
-    .CacheGrants(TimeSpan.FromMinutes(5)));
+public class AppDb(DbContextOptions<AppDb> options, IAccessContext accessContext, AccessOptions accessOptions)
+    : DbContext(options), IAccessDbContext
+{
+    public IAccessContext AccessContext => accessContext;
+    public AccessOptions AccessOptions => accessOptions;
+}
 
-builder.Services.AddDbContext<AppDb>((sp, o) => o
-    .UseNpgsql(connectionString)
-    .UseRowAccess(sp));
+optionsBuilder.UseRowAccess(access);   // interceptors plus the automatic filter
 
-var app = builder.Build();
-app.UseAuthentication();
-app.UseRowAccess();                       // after authentication
+var context = new AccessContext { Subject = new AccessSubject("ana", SubjectKind.User), ContextKey = "1" };
+await context.LoadGrantsAsync(new EfAccessGrantStore(db));
 ```
-
-`AddRowAccess` registers `AccessOptions`, a scoped `IAccessContext`, the interceptors, the grant store and, with `UseEfGrantStore`, an `IAccessGrantAdmin` that invalidates the cache when grants change.
 
 ## Learn more
 

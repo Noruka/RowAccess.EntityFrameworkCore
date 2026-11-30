@@ -1,4 +1,6 @@
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -9,6 +11,54 @@ namespace RowAccess.EntityFrameworkCore.AspNetCore;
 /// </summary>
 public static class RowAccessServiceCollectionExtensions
 {
+    /// <summary>
+    /// Registers RowAccess for <typeparamref name="TDbContext"/> with sensible defaults, so that only the protected entities
+    /// and the context source need to be declared.
+    /// </summary>
+    /// <remarks>
+    /// <para>Defaults, all of which can be changed in <paramref name="configure"/>:</para>
+    /// <list type="bullet">
+    /// <item><description>Every <see cref="IEntityAccessConfiguration{T}"/> in the assembly of <typeparamref name="TDbContext"/> is applied, and entities marked with <see cref="RowAccessAttribute"/> are protected.</description></item>
+    /// <item><description>The interceptors are added to <typeparamref name="TDbContext"/> with <c>ConfigureDbContext</c>, so <c>AddDbContext</c> needs no RowAccess call.</description></item>
+    /// <item><description>The subject comes from the claims (<see cref="RowAccessBuilder.SubjectFromClaims"/>).</description></item>
+    /// <item><description>Grants are read from the <see cref="AccessGrant"/> table of <typeparamref name="TDbContext"/> (<see cref="RowAccessBuilder.UseEfGrantStore{TDbContext}"/>).</description></item>
+    /// <item><description>A request for a context in which the subject has no grant is answered with 403 (<see cref="RowAccessBuilder.RejectContextWithoutGrants"/>).</description></item>
+    /// <item><description>The configuration is checked against the EF model when the application starts.</description></item>
+    /// </list>
+    /// </remarks>
+    /// <typeparam name="TDbContext">The application DbContext.</typeparam>
+    /// <param name="services">The service collection.</param>
+    /// <param name="configureAccess">Declares protected entities, scopes and conventions.</param>
+    /// <param name="configure">Configures the ASP.NET Core integration.</param>
+    /// <returns>The service collection.</returns>
+    public static IServiceCollection AddRowAccess<TDbContext>(
+        this IServiceCollection services,
+        Action<AccessOptions>? configureAccess = null,
+        Action<RowAccessBuilder>? configure = null)
+        where TDbContext : DbContext
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        var options = new AccessOptions().ApplyConfigurationsFromAssembly(typeof(TDbContext).Assembly);
+        configureAccess?.Invoke(options);
+        services.AddRowAccess(options, builder =>
+        {
+            builder.RejectContextWithoutGrants();
+            configure?.Invoke(builder);
+            if (builder.SubjectResolvers.Count == 0)
+            {
+                builder.SubjectFromClaims();
+            }
+
+            if (builder.StoreFactory is null)
+            {
+                builder.UseEfGrantStore<TDbContext>();
+            }
+        });
+        services.ConfigureDbContext<TDbContext>((sp, o) => o.UseRowAccess(sp));
+        services.AddTransient<IStartupFilter, RowAccessStartupValidation<TDbContext>>();
+        return services;
+    }
+
     /// <summary>
     /// Registers RowAccess: the options and interceptors (singletons), <see cref="IAccessContext"/> (scoped), the grant store
     /// with <see cref="HybridCache"/> caching, and, when available, a grant administration service that invalidates the cache.
@@ -67,8 +117,10 @@ public static class RowAccessServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(services);
-        return options.UseRowAccess(
-            services.GetRequiredService<AccessQueryInterceptor>(),
-            services.GetRequiredService<AccessSaveChangesInterceptor>());
+        var query = services.GetRequiredService<AccessQueryInterceptor>();
+        var registered = options.Options.FindExtension<CoreOptionsExtension>()?.Interceptors;
+        return registered?.Contains(query) == true
+            ? options
+            : options.UseRowAccess(query, services.GetRequiredService<AccessSaveChangesInterceptor>());
     }
 }

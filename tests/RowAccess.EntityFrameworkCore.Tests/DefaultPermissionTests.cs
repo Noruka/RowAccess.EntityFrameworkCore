@@ -24,8 +24,8 @@ public class DefaultPermissionTests
         Assert.Equal("billing.view", invoice.PermissionFor(AccessAction.Read));
         Assert.Equal("invoice.update", invoice.PermissionFor(AccessAction.Update));
 
-        var employee = o.GetConfigByName("Employee")!; // no name: Type.Name
-        Assert.Equal(new[] { "Employee.read" }, employee.EffectivePermissions.Values);
+        var employee = o.GetConfigByName("employee")!; // no name: lowercase type name
+        Assert.Equal(new[] { "employee.read" }, employee.EffectivePermissions.Values);
         Assert.Null(employee.PermissionFor(AccessAction.Delete));
     }
 
