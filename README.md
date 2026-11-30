@@ -283,7 +283,7 @@ dotnet pack src/RowAccess.EntityFrameworkCore.AspNetCore -c Release -o artifacts
 
 ## Versioning
 
-Package versions follow [Semantic Versioning](https://semver.org/) with the major version aligned with EF Core, as Microsoft does for its own EF Core packages: `10.x` targets EF Core 10. Pre-releases use suffixes such as `10.0.0-preview.3`. The first stable release will be `10.0.0`, not `1.0.0`. Changes are listed in the [changelog](https://github.com/Noruka/RowAccess.EntityFrameworkCore/blob/master/CHANGELOG.md).
+Package versions follow [Semantic Versioning](https://semver.org/) with the major version aligned with EF Core, as Microsoft does for its own EF Core packages: `10.x` targets EF Core 10. Pre-releases use suffixes such as `10.0.0-preview.3` or `10.0.0-rc.1`. The first stable release will be `10.0.0`, not `1.0.0`. Changes are listed in the [changelog](https://github.com/Noruka/RowAccess.EntityFrameworkCore/blob/master/CHANGELOG.md).
 
 ## Contributing
 
