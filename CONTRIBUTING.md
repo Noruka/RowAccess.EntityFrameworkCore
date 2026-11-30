@@ -52,6 +52,44 @@ There is no continuous integration for the test suite yet, so please state in th
 - Write commit messages in the imperative mood ("Add field rule for enums", not "Added...").
 - The `master` branch is protected: every change goes through a pull request.
 
+## Validating a new EF Core version
+
+The automatic filter and compiled query support build on internal EF Core APIs (warning `EF1001`): `AccessQueryProvider` derives from `EntityQueryProvider` and replaces `IAsyncQueryProvider`, and `AccessQueryCompiler` derives from `QueryCompiler` and replaces `IQueryCompiler`. EF Core may change these in any release, including patch releases, so validate every new EF Core version before raising the dependency or announcing support for it.
+
+`EfCoreCompatibilityTests` pins down what the library relies on and fails with a message that names what changed:
+
+- the constructors and virtual methods of `EntityQueryProvider` and `QueryCompiler`, and the other low-level members the library uses;
+- that every RowAccess type still loads (missing EF Core types or methods are listed together);
+- how EF Core calls the query provider and the query compiler, observed with probes that do not involve RowAccess;
+- that `UseRowAccess` still replaces both services, and that the automatic filter and compiled queries are still applied.
+
+The library is always compiled against its minimum EF Core version. The test project takes the EF Core version as an MSBuild property, so the suite runs the shipped binary on a newer EF Core, which is what applications do when they upgrade:
+
+```bash
+# Latest patch of the current major (the default is 10.0.*)
+dotnet test RowAccess.EntityFrameworkCore.slnx -p:EfCoreVersion=10.0.15
+
+# A new major version or a preview; it needs the matching .NET SDK
+dotnet test RowAccess.EntityFrameworkCore.slnx -p:EfCoreVersion=11.0.0
+dotnet test RowAccess.EntityFrameworkCore.slnx -p:EfCoreVersion=<exact preview version> -p:NpgsqlVersion=<exact preview version>
+```
+
+| Property | Default | Applies to |
+|---|---|---|
+| `EfCoreVersion` | `10.0.*` | `Microsoft.EntityFrameworkCore`, `.Relational`, `.Sqlite` and `.SqlServer` |
+| `TestTargetFramework` | `net{major}.0` | the test project (EF Core 11 needs .NET 11) |
+| `NpgsqlVersion` | `{major}.*` | `Npgsql.EntityFrameworkCore.PostgreSQL` |
+| `MySqlVersion` | `{major}.*` | `Microting.EntityFrameworkCore.MySql` |
+| `AspNetCoreVersion` | `{major}.*` | `Microsoft.AspNetCore.TestHost` |
+
+Wildcards such as `11.*` never select a preview, so pass exact versions for previews. When a provider has no release for the new version yet, pin the previous one with its property and run the suite on SQLite only.
+
+Before raising the dependency:
+
+1. Run `EfCoreCompatibilityTests` first (`--filter FullyQualifiedName~EfCoreCompatibilityTests`). A failure there points at the EF Core change to adapt to.
+2. Run the whole suite in both modes (`ROWACCESS_AUTOMATIC` unset and `ROWACCESS_AUTOMATIC=1`) on SQLite, and on PostgreSQL and SQL Server when the providers are available.
+3. State the EF Core versions and providers you tested in the pull request.
+
 ## Versioning and releases
 
 Versions follow [Semantic Versioning](https://semver.org/) with the major version aligned with EF Core (`10.x` targets EF Core 10), for example `10.0.0-preview.1`.
