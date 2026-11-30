@@ -6,3 +6,8 @@ BenchmarkDotNet.Artifacts/
 .vs/
 .idea/
 TestResults/
+
+# Sample databases
+*.db
+*.db-shm
+*.db-wal

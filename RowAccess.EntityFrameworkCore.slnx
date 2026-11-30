@@ -3,6 +3,9 @@
     <Project Path="src/RowAccess.EntityFrameworkCore/RowAccess.EntityFrameworkCore.csproj" />
     <Project Path="src/RowAccess.EntityFrameworkCore.AspNetCore/RowAccess.EntityFrameworkCore.AspNetCore.csproj" />
   </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/RowAccess.Sample.Api/RowAccess.Sample.Api.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/RowAccess.EntityFrameworkCore.Tests/RowAccess.EntityFrameworkCore.Tests.csproj" />
   </Folder>

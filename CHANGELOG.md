@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Sample Minimal API in `samples/RowAccess.Sample.Api` with seeded data, development identities, a `requests.http` file covering every access case and a Docker Compose file for SQL Server.
+
 ## [10.0.0-preview.1]
 
 First public preview.

@@ -152,6 +152,7 @@ app.UseRowAccess();                       // after authentication
 
 ## Learn more
 
+- [Sample API](https://github.com/Noruka/RowAccess.EntityFrameworkCore/blob/master/samples/RowAccess.Sample.Api/README.md): a runnable Minimal API with one request per case, on SQLite or SQL Server.
 - [Usage guide](https://github.com/Noruka/RowAccess.EntityFrameworkCore/blob/master/docs/guide.md): rules, contexts, actions and writes, navigations, columns, missing identity, events, grant administration, pooling and provider notes.
 - [Architecture](https://github.com/Noruka/RowAccess.EntityFrameworkCore/blob/master/docs/architecture.md): how the filter and interceptors work, and the known limitations.
 - [Design decisions](https://github.com/Noruka/RowAccess.EntityFrameworkCore/blob/master/docs/design-decisions.md): what was chosen, what was rejected and why.
@@ -229,6 +230,7 @@ dotnet pack src/RowAccess.EntityFrameworkCore.AspNetCore -c Release -o artifacts
 |---|---|
 | `src/RowAccess.EntityFrameworkCore` | Core library. |
 | `src/RowAccess.EntityFrameworkCore.AspNetCore` | ASP.NET Core integration. |
+| `samples/RowAccess.Sample.Api` | Minimal API to try every case by hand on SQLite or SQL Server (see its README). |
 | `tests/RowAccess.EntityFrameworkCore.Tests` | xUnit tests over a sample domain (employees, departments and vacations across two companies). |
 | `benchmarks/RowAccess.EntityFrameworkCore.Benchmarks` | BenchmarkDotNet suite. |
 | `schema/access-rule.schema.json` | JSON Schema of the rule documents stored in grants. |

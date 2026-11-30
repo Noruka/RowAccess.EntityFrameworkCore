@@ -1,0 +1,423 @@
+# RowAccess sample: one request per case, with the expected result.
+# Works with Visual Studio, Rider and the VS Code REST Client extension.
+# Run the app first (see README.md). Requests that change data say so; POST /admin/reset restores the seed data.
+
+@host = http://localhost:5080
+
+### 0. Who am I: subject, contexts and the grants loaded for them
+# Expected: 200, subject ana (User), contextKeys ["1"], 6 grants of company 1.
+GET {{host}}/me
+X-User: ana
+X-Company: 1
+
+###############################################################################
+# Filtered reads
+###############################################################################
+
+### 1. Scope rule + denied column. Ana, company 1, reads her department's vacations without Reason
+# Expected: 200, vacations 1, 2, 3 (department 1). "reason" is null in every row.
+GET {{host}}/vacations
+X-User: ana
+X-Company: 1
+
+### 2. Same subject, different context, different permissions. Ana, company 2: only her own vacations
+# Expected: 200, vacation 6 only, "reason": "Summer" (visible in this context).
+GET {{host}}/vacations
+X-User: ana
+X-Company: 2
+
+### 3. Several contexts at once. Each company applies only its own grants
+# Expected: 200, vacations 1, 2, 3 (company 1, reason null) and 6 (company 2). Reason is null in all rows,
+# because denied columns are merged across the active rules.
+GET {{host}}/vacations
+X-User: ana
+X-Company: 1,2
+
+### 4. Scope "own". Carl only sees his own vacation
+# Expected: 200, vacation 4 only, reason "Holiday".
+GET {{host}}/vacations
+X-User: carl
+X-Company: 1
+
+### 5. Values rule. Luis has an explicit list of vacation ids
+# Expected: 200, vacations 1, 3 and 4.
+GET {{host}}/vacations
+X-User: luis
+X-Company: 1
+
+### 6. Role grant. Anyone with the "hr" role reads every vacation of company 1
+# Expected: 200, vacations 1 to 4 with their reasons.
+GET {{host}}/vacations
+X-User: zoe
+X-Roles: hr
+X-Company: 1
+
+### 7. A role grant never crosses contexts. HR in company 2
+# Expected: 403 (RejectContextWithoutGrants: no grant for company 2), empty body.
+GET {{host}}/vacations
+X-User: zoe
+X-Roles: hr
+X-Company: 2
+
+### 8. Machine client with a grant for every context (null context)
+# Expected: 200, vacations 1 to 6.
+GET {{host}}/vacations
+X-Client: payroll
+X-Company: 1,2
+
+### 9. RejectContextWithoutGrants. Dani only has grants in company 2
+# Expected: 403, empty body.
+GET {{host}}/vacations
+X-User: dani
+X-Company: 1
+
+### 10. No context. A missing context denies by default
+# Expected: 200, empty list.
+GET {{host}}/vacations
+X-User: ana
+
+### 11. Anonymous caller with a context. OnMissingIdentity filters to public vacations
+# Expected: 200, vacation 2 only (public, company 1). The handler restricts the companies itself, because a
+# Filter decision replaces the whole rule, context binding included.
+GET {{host}}/vacations
+X-Company: 1
+
+### 12. Anonymous caller without a context
+# Expected: 200, empty list (the handler denies when there is no context).
+GET {{host}}/vacations
+
+###############################################################################
+# Fail closed
+###############################################################################
+
+### 13. Querying without ApplyAccessFilter
+# Expected: 500 UnguardedQueryException, whoever calls.
+GET {{host}}/vacations/unfiltered
+X-User: zoe
+X-Roles: hr
+X-Company: 1
+
+### 14. Materialising whole entities while a column is denied
+# Expected: 400 DeniedColumnException (Ana cannot see Reason in company 1).
+GET {{host}}/vacations/entities
+X-User: ana
+X-Company: 1
+
+### 15. Same endpoint without denied columns
+# Expected: 200, vacations 1 to 4 as entities.
+GET {{host}}/vacations/entities
+X-User: zoe
+X-Roles: hr
+X-Company: 1
+
+### 16. Filtering on a denied column throws instead of dropping the condition
+# Expected: 400 DeniedColumnException.
+GET {{host}}/vacations/search?reason=Trip
+X-User: ana
+X-Company: 1
+
+### 17. Same filter when the column is visible
+# Expected: 200, vacation 2.
+GET {{host}}/vacations/search?reason=Trip
+X-User: zoe
+X-Roles: hr
+X-Company: 1
+
+###############################################################################
+# IgnoreAccessFilter
+###############################################################################
+
+### 18. IgnoreAccessFilter without permission
+# Expected: 403 AccessDeniedException.
+GET {{host}}/vacations/ignore-filter
+X-User: ana
+X-Company: 1
+
+### 19. IgnoreAccessFilter with the "auditor" role (AccessOptions.CanIgnoreAccessFilter)
+# Expected: 200, vacations 1 to 6 from both companies, no context needed.
+GET {{host}}/vacations/ignore-filter
+X-User: olga
+X-Roles: auditor
+
+###############################################################################
+# Navigations
+###############################################################################
+
+### 20. Reference navigation. The vacation stays visible; the employee's data is null when hidden
+# Expected: 200, vacations 1, 2, 3. Ana can only read her own employee record, so vacations 1 and 2 have
+# employeeName "Ana" and vacation 3 (Bea's) has employeeName null. employeeId is a column of Vacation and stays visible.
+GET {{host}}/vacations/with-employee
+X-User: ana
+X-Company: 1
+
+### 21. Join of two protected sets. Each side keeps its own rules
+# Expected: 200, only vacations 1 and 2 (the only employee Ana can read is herself).
+GET {{host}}/vacations/join-employees
+X-User: ana
+X-Company: 1
+
+### 22. GroupBy over the filtered rows
+# Expected: 200, employee 1 with 2 vacations and employee 2 with 1.
+GET {{host}}/vacations/count-by-employee
+X-User: ana
+X-Company: 1
+
+### 23. Collection navigation, filtered by the vacation rules
+# Expected: 200, Bea sees employees 1 and 2 (her department). Vacations: Ana 1, 2 and Bea 3, with reasons.
+GET {{host}}/employees/with-vacations
+X-User: bea
+X-Company: 1
+
+### 24. Include of a protected collection
+# Expected: 200 for HR: employees 1 to 3, each with its vacations.
+GET {{host}}/employees/include-vacations
+X-User: zoe
+X-Roles: hr
+X-Company: 1
+
+### 25. Include while a column is denied
+# Expected: 400 DeniedColumnException (Bea cannot see Salary, and Include materialises whole entities).
+GET {{host}}/employees/include-vacations
+X-User: bea
+X-Company: 1
+
+### 26. Nested collections: departments -> employees -> vacations
+# Expected: 200, Bea sees department 1 only, with employees Ana (vacations 1, 2) and Bea (vacation 3).
+GET {{host}}/departments
+X-User: bea
+X-Company: 1
+
+###############################################################################
+# Denied columns
+###############################################################################
+
+### 27. Bea reads her department's employees without Salary
+# Expected: 200, employees 1 and 2 with "salary": 0 (the default value of a hidden int).
+GET {{host}}/employees
+X-User: bea
+X-Company: 1
+
+### 28. HR reads every employee of company 1 with Salary
+# Expected: 200, employees 1 to 3 with their salaries.
+GET {{host}}/employees
+X-User: zoe
+X-Roles: hr
+X-Company: 1
+
+###############################################################################
+# Rule kinds on expenses: Scope, Values through a named path, Fields
+###############################################################################
+
+### 29. Scope "own"
+# Expected: 200, expenses 1 and 2 (Ana's).
+GET {{host}}/expenses
+X-User: ana
+X-Company: 1
+
+### 30. Values on the named path "DepartmentId" (Expense -> Employee.DepartmentId)
+# Expected: 200, expenses 1, 2 and 3 (employees of department 1).
+GET {{host}}/expenses
+X-User: bea
+X-Company: 1
+
+### 31. Fields: Amount between 0 and 1000 AND Status in (Open, Approved)
+# Expected: 200, expenses 2, 3 and 5 (1 is too expensive, 4 is Rejected).
+GET {{host}}/expenses
+X-User: eva
+X-Company: 1
+
+###############################################################################
+# Grant administration and cache (X-Roles: admin)
+###############################################################################
+
+### 32. Before: Carl only sees his own vacation
+# Expected: 200, vacation 4 only. The grants are now cached for "u:carl".
+GET {{host}}/vacations
+X-User: carl
+X-Company: 1
+
+### 33. Grant Carl read access to every vacation of company 1
+# @name addGrant
+# Expected: 200 with the new grant. The admin service validates it and invalidates Carl's cache entry.
+POST {{host}}/admin/grants
+X-User: root
+X-Roles: admin
+Content-Type: application/json
+
+{ "subjectKey": "u:carl", "contextKey": "1", "permission": "vacation.read", "entity": "vacation", "rule": { "kind": "All" } }
+
+### 34. After: the new grant applies on the next request, no restart and no stale cache
+# Expected: 200, vacations 1 to 4 (the rules are OR'ed: the least restrictive wins).
+GET {{host}}/vacations
+X-User: carl
+X-Company: 1
+
+### 35. Revoke the grant created in request 33, by id
+# Expected: 204. Request 32 returns only vacation 4 again. (Revoking by key would also remove Carl's seed grant,
+# because both share subject, context, permission and entity.)
+DELETE {{host}}/admin/grants/{{addGrant.response.body.$.id}}
+X-User: root
+X-Roles: admin
+
+### 36. Invalid grant: a property that does not exist
+# Expected: 400 AccessRuleValidationException with the list of errors.
+POST {{host}}/admin/grants
+X-User: root
+X-Roles: admin
+Content-Type: application/json
+
+{ "subjectKey": "u:carl", "contextKey": "1", "permission": "vacation.read", "entity": "vacation", "rule": { "kind": "Values", "property": "Nope", "values": [1] } }
+
+### 37. Invalid grant: an action that is disabled in the configuration
+# Expected: 400 AccessRuleValidationException.
+POST {{host}}/admin/grants
+X-User: root
+X-Roles: admin
+Content-Type: application/json
+
+{ "subjectKey": "u:carl", "contextKey": "1", "permission": "expense.delete", "entity": "expense", "rule": { "kind": "All" } }
+
+### 38. Admin endpoints need the "admin" role
+# Expected: 403.
+POST {{host}}/admin/reset
+X-User: ana
+
+###############################################################################
+# Partitioned grant cache: one database per tenant
+###############################################################################
+
+### 39. Tenant "main": Ana sees her department, Reason hidden
+# Expected: 200, vacations 1, 2 and 3, reason null.
+GET {{host}}/vacations
+X-User: ana
+X-Company: 1
+X-Tenant: main
+
+### 40. Tenant "branch": the same subject key "u:ana" has an All grant in that database
+# Expected: 200, vacations 1 and 2 of the branch database with reasons "Branch trip" and "Branch holiday".
+# Without a partition, this request would reuse the cache entry of request 39.
+GET {{host}}/vacations
+X-User: ana
+X-Company: 1
+X-Tenant: branch
+
+### 41. Unknown tenant
+# Expected: 400 BadHttpRequestException.
+GET {{host}}/vacations
+X-User: ana
+X-Company: 1
+X-Tenant: nowhere
+
+###############################################################################
+# Writes (these change data: POST /admin/reset restores it)
+###############################################################################
+
+### 42. Create allowed. Ana creates a vacation for herself (scope "own")
+# Expected: 201 with the new vacation.
+POST {{host}}/vacations
+X-User: ana
+X-Company: 1
+Content-Type: application/json
+
+{ "companyId": 1, "employeeId": 1, "reason": "Dentist", "isPublic": false }
+
+### 43. Create denied. Ana creates a vacation for Bea
+# Expected: 403 AccessDeniedException ("the new row does not satisfy the Create rule").
+POST {{host}}/vacations
+X-User: ana
+X-Company: 1
+Content-Type: application/json
+
+{ "companyId": 1, "employeeId": 2, "reason": "Not mine", "isPublic": false }
+
+### 44. Create denied by the context. Ana in company 1 creates a row of company 2
+# Expected: 403 AccessDeniedException.
+POST {{host}}/vacations
+X-User: ana
+X-Company: 1
+Content-Type: application/json
+
+{ "companyId": 2, "employeeId": 5, "reason": "Other company", "isPublic": false }
+
+### 45. Update allowed. Ana edits her own vacation 2
+# Expected: 200.
+PUT {{host}}/vacations/2
+X-User: ana
+X-Company: 1
+Content-Type: application/json
+
+{ "companyId": 1, "employeeId": 1, "reason": "Long trip", "isPublic": true }
+
+### 46. Update denied: moving the row out of her scope (assigning it to Bea)
+# Expected: 403 AccessDeniedException ("the modified row would not satisfy the Update rule").
+PUT {{host}}/vacations/2
+X-User: ana
+X-Company: 1
+Content-Type: application/json
+
+{ "companyId": 1, "employeeId": 2, "reason": "Trip", "isPublic": true }
+
+### 47. Update denied: the stored row is not hers (vacation 3 is Bea's)
+# Expected: 403 AccessDeniedException ("the stored row does not satisfy the Update rule").
+PUT {{host}}/vacations/3
+X-User: ana
+X-Company: 1
+Content-Type: application/json
+
+{ "companyId": 1, "employeeId": 1, "reason": "Taken", "isPublic": false }
+
+### 48. Update denied: no Update grant at all (Bea only reads)
+# Expected: 403 AccessDeniedException.
+PUT {{host}}/vacations/3
+X-User: bea
+X-Company: 1
+Content-Type: application/json
+
+{ "companyId": 1, "employeeId": 2, "reason": "Sick leave", "isPublic": true }
+
+### 49. Delete with OnWriteDenied = Skip. Ana deletes 1 (hers) and 3 (Bea's)
+# Expected: 200, deleted [1], skipped [3].
+DELETE {{host}}/vacations?ids=1,3
+X-User: ana
+X-Company: 1
+
+### 50. Bulk update with ExecuteUpdate and the Update filter
+# Expected: 200, affected = the number of Ana's own vacations in company 1 (2 with the seed data).
+POST {{host}}/vacations/make-public
+X-User: ana
+X-Company: 1
+
+### 51. Bulk delete started from the Read filter
+# Expected: 403 AccessDeniedException: bulk operations need the filter of their own action.
+POST {{host}}/vacations/bulk-delete-with-read-filter
+X-User: zoe
+X-Roles: hr
+X-Company: 1
+
+### 52. Read-only entity. Employee is ReadOnly(), so creating one is always denied
+# Expected: 403 AccessDeniedException, even for HR.
+POST {{host}}/employees
+X-User: zoe
+X-Roles: hr
+X-Company: 1
+Content-Type: application/json
+
+{ "companyId": 1, "departmentId": 1, "userId": "new", "name": "New hire", "salary": 1000 }
+
+### 53. Disabled action. Delete is disabled on Expense
+# Expected: 403 AccessDeniedException, even for HR.
+DELETE {{host}}/expenses/2
+X-User: zoe
+X-Roles: hr
+X-Company: 1
+
+###############################################################################
+# Reset
+###############################################################################
+
+### 54. Recreate the main database with the seed data
+# Expected: 200. Cached grants of up to 5 minutes may survive the reset; restart the app for a clean cache.
+POST {{host}}/admin/reset
+X-User: root
+X-Roles: admin
+X-Tenant: main
