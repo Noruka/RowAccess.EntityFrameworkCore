@@ -59,7 +59,8 @@ public class SetupTests
 {
     private static readonly Lazy<IModel> SharedModel = new(() =>
     {
-        using var db = new SetupDb(new DbContextOptionsBuilder<SetupDb>().UseSqlite("DataSource=:memory:").Options);
+        using var db = new SetupDb(new DbContextOptionsBuilder<SetupDb>().UseSqlite("DataSource=:memory:")
+            .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.CoreEventId.ManyServiceProvidersCreatedWarning)).Options);
         return db.Model;
     });
 
