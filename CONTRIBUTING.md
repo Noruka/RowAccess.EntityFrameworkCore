@@ -29,8 +29,8 @@ Read the [architecture](docs/architecture.md) document before changing the filte
 
 1. Fork the repository and create a branch from `master`.
 2. Make your change, with tests.
-3. Run the whole test suite on SQLite. If your change affects the generated SQL, the write validation or provider-specific behaviour, also run it against PostgreSQL and MySQL (and SQL Server if you can).
-4. Update the documentation (`README.md`, `docs/`) when behaviour or public API changes.
+3. Run the whole test suite on SQLite. If your change affects the generated SQL, the write validation or provider-specific behavior, also run it against PostgreSQL and MySQL (and SQL Server if you can).
+4. Update the documentation (`README.md`, `docs/`) when behavior or public API changes.
 5. Add an entry under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for user-visible changes.
 6. Open a pull request against `master` and fill in the template.
 

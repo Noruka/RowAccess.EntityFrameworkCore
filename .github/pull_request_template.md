@@ -6,7 +6,7 @@
 
 - [ ] Bug fix
 - [ ] New feature
-- [ ] Breaking change (public API or behaviour)
+- [ ] Breaking change (public API or behavior)
 - [ ] Documentation
 - [ ] Tests, build or maintenance
 
@@ -21,8 +21,8 @@
 
 ## Checklist
 
-- [ ] New behaviour and bug fixes are covered by tests.
+- [ ] New behavior and bug fixes are covered by tests.
 - [ ] Public API has XML documentation.
-- [ ] `README.md` and `docs/` are updated if behaviour or public API changed.
+- [ ] `README.md` and `docs/` are updated if behavior or public API changed.
 - [ ] `CHANGELOG.md` has an entry under `[Unreleased]` for user-visible changes.
 - [ ] Everything is in English (code, comments, messages, tests and docs).

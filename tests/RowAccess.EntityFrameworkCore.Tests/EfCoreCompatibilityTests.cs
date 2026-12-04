@@ -26,7 +26,7 @@ namespace RowAccess.EntityFrameworkCore.Tests;
 /// EF Core's compatibility guarantees (warning EF1001).
 /// </para>
 /// <para>
-/// The tests come in three groups: the shape of those types (signatures and constructors), the EF Core behaviour the
+/// The tests come in three groups: the shape of those types (signatures and constructors), the EF Core behavior the
 /// library assumes (checked with probes that record what EF Core does, without RowAccess), and an end-to-end check that the
 /// automatic filter and compiled queries are still applied. Run the suite against another EF Core version with
 /// <c>-p:EfCoreVersion=...</c> (see CONTRIBUTING.md).
@@ -151,7 +151,7 @@ public class EfCoreCompatibilityTests(ITestOutputHelper output)
     }
 
     // ---------------------------------------------------------------------------------------------------------------
-    // EF Core behaviour RowAccess assumes, observed with probes (no RowAccess involved)
+    // EF Core behavior RowAccess assumes, observed with probes (no RowAccess involved)
     // ---------------------------------------------------------------------------------------------------------------
 
     [Fact]

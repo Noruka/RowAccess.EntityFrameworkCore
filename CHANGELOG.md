@@ -51,11 +51,11 @@ Release candidate. The public API is frozen until 10.0.0: only fixes are expecte
 
 ### Changed
 
-- Default entity names are now the type name in lowercase (`Vacation` becomes `vacation`, permission `vacation.read`). Use `EntityNames(EntityNameStyle.TypeName)` to keep the previous behaviour.
+- Default entity names are now the type name in lowercase (`Vacation` becomes `vacation`, permission `vacation.read`). Use `EntityNames(EntityNameStyle.TypeName)` to keep the previous behavior.
 - `IAccessDbContext` is optional when the DbContext is registered with `AddDbContext`: the access context comes from the request scope.
 - `SaveChanges` validation now also runs for DbContexts that do not implement `IAccessDbContext`; without an access context, writes to protected entities are denied.
 - `UseRowAccess(IServiceProvider)` and `AddRowAccess<TDbContext>()` in `RowAccess.EntityFrameworkCore.AspNetCore` now enable the automatic filter. Register the interceptors with `AddInterceptors` to keep the explicit mode.
-- **Behaviour change:** with `UseRowAccess` (and `AddRowAccess<TDbContext>()`), compiled queries on protected entities no longer throw `UnguardedQueryException`: they are filtered with the current subject's rules, as if they had not been compiled. Set `AccessOptions.CompiledQueries = CompiledQueryBehavior.Throw` to keep rejecting them. In explicit mode (interceptors only) they still throw.
+- **Behavior change:** with `UseRowAccess` (and `AddRowAccess<TDbContext>()`), compiled queries on protected entities no longer throw `UnguardedQueryException`: they are filtered with the current subject's rules, as if they had not been compiled. Set `AccessOptions.CompiledQueries = CompiledQueryBehavior.Throw` to keep rejecting them. In explicit mode (interceptors only) they still throw.
 
 ### Fixed
 

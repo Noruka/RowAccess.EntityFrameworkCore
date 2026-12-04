@@ -24,8 +24,8 @@ Most applications end up with access checks spread across controllers and reposi
 - **Integrator-defined context**: bind an entity to any context key you define (company, store, region, project...) with `BindContext`. A grant never crosses contexts, and several active contexts are supported.
 - **Navigations**: the target entity's rules are applied when navigating through `Include`, `ThenInclude`, projections, `Join`, `GroupBy` and auto-includes.
 - **Column denial**: hide columns from projections; when several rules apply, denied columns are merged.
-- **Hierarchies without denormalising** through named paths (`.Path(name, navigation)`).
-- **Explicit, authorised opt-out** with `IgnoreAccessFilter()`.
+- **Hierarchies without denormalizing** through named paths (`.Path(name, navigation)`).
+- **Explicit, authorized opt-out** with `IgnoreAccessFilter()`.
 - **Compiled queries**: `EF.CompileQuery` and `EF.CompileAsyncQuery` are filtered with the current subject's rules by default; they can also be rejected or, explicitly and audited, run unfiltered.
 - **Raw SQL**: `FromSql`, `FromSqlRaw` and `FromSqlInterpolated` roots are filtered as subqueries.
 - **Diagnostics**: logs (`ILogger`), metrics (`Meter`) and traces (`ActivitySource`) named after the OpenTelemetry conventions, with no cost when nobody listens.
@@ -211,7 +211,7 @@ o.UseMySql(cs, version, my => my.UseParameterizedCollectionMode(ParameterTransla
 
 ## EF Core versions
 
-The library is compiled against EF Core 10.0.0 and runs on any EF Core 10.0.x patch. The automatic filter and the compiled query support derive from two EF Core internal types (`EntityQueryProvider` and `QueryCompiler`, diagnostic `EF1001`). `EfCoreCompatibilityTests` pins down everything the library relies on, so a breaking change in a new EF Core version shows up as a failing test with a clear message instead of a silent change in behaviour. The suite has been run on EF Core 10.0.15 and 11.0.0. See [Validating a new EF Core version](https://github.com/Noruka/RowAccess.EntityFrameworkCore/blob/master/CONTRIBUTING.md#validating-a-new-ef-core-version).
+The library is compiled against EF Core 10.0.0 and runs on any EF Core 10.0.x patch. The automatic filter and the compiled query support derive from two EF Core internal types (`EntityQueryProvider` and `QueryCompiler`, diagnostic `EF1001`). `EfCoreCompatibilityTests` pins down everything the library relies on, so a breaking change in a new EF Core version shows up as a failing test with a clear message instead of a silent change in behavior. The suite has been run on EF Core 10.0.15 and 11.0.0. See [Validating a new EF Core version](https://github.com/Noruka/RowAccess.EntityFrameworkCore/blob/master/CONTRIBUTING.md#validating-a-new-ef-core-version).
 
 ## Building from source
 
