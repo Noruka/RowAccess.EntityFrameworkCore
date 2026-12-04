@@ -85,7 +85,7 @@ Scopes are resolved inside the active context: if the same person has a differen
 
 ### Named paths
 
-`.Path(name, path)` lets `Values` and `Fields` rules filter on a property reached through references, without denormalising:
+`.Path(name, path)` lets `Values` and `Fields` rules filter on a property reached through references, without denormalizing:
 
 ```csharp
 .Entity<Payroll>("payroll", e => e
@@ -217,7 +217,7 @@ AccessRule.ForScope("department", nameof(Vacation.Reason))
 
 - In projections, a denied column is not selected and comes back as `default`.
 - In `Where`, `OrderBy`, join or grouping keys, or `EF.Property`, it throws `DeniedColumnException`. A condition is never dropped silently.
-- Materialising the whole entity while a column is denied throws and asks for a `Select`.
+- Materializing the whole entity while a column is denied throws and asks for a `Select`.
 - If any active rule hides a column, it is hidden for the whole query (union of denied columns).
 
 Column rules are kept intentionally simple: row filtering is the main feature, and per-row column visibility is not planned for now.

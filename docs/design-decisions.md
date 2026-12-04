@@ -9,7 +9,7 @@ This document records the main design decisions of RowAccess.EntityFrameworkCore
 - **Field rules with a closed set of operators.** They cover what an external rules engine would have offered. They are described by a JSON Schema and validated when a grant is written, not when a query runs.
 - **Stable entity names in grants.** `Entity<T>("name", ...)` (by default the type name in lowercase, configurable with `EntityNames`; must be unique). Renaming a class does not break grants and classes with the same name in different namespaces do not collide.
 - **Default permissions `{entity}.{action}`.** Less configuration. `.Read("x")`, `.Create("x")` and so on only rename a permission. To make sure an action can never be opened by a grant, use `.Disable(...)` or `.ReadOnly()`.
-- **Named paths (`.Path`) for `Values` and `Fields` rules.** They model hierarchies without denormalising. Using the same name throughout a hierarchy keeps grants uniform.
+- **Named paths (`.Path`) for `Values` and `Fields` rules.** They model hierarchies without denormalizing. Using the same name throughout a hierarchy keeps grants uniform.
 
 ## Context
 
@@ -21,19 +21,19 @@ This document records the main design decisions of RowAccess.EntityFrameworkCore
 
 ## Query filtering
 
-- **Parameterised filters.** Per-user values are captured variables, so they do not pollute EF Core's query cache. Users whose rules have the same shape share one compiled query.
+- **Parameterized filters.** Per-user values are captured variables, so they do not pollute EF Core's query cache. Users whose rules have the same shape share one compiled query.
 - **`Values` rules without `EF.Parameter`.** The captured value is already a parameter, and this respects each provider's collection translation mode (EF Core 10: `IN (@p1, ...)`).
 - **Markers plus an `IQueryExpressionInterceptor`.** `ApplyAccessFilter` marks the query and the interceptor removes the markers and applies denied columns. The interceptor only runs when a query is compiled, so whatever affects its output travels as structure in the expression tree and is part of the cache key.
 - **Automatic filter through the query provider.** `UseRowAccess` replaces `IAsyncQueryProvider` with `AccessQueryProvider`, which runs `ApplyAccessFilter` on every unmarked protected root (with the Update or Delete rules for the source of `ExecuteUpdate` / `ExecuteDelete`) before EF Core extracts parameters and looks up the query cache. The resulting tree is the same as the explicit one, so cache isolation between subjects is the same: rule shape in the key, values as parameters. The interceptor alone cannot do this: it only runs on a cache miss and does not know which subject will execute the cached query later.
 - **The provider derives from `EntityQueryProvider` (internal API, `EF1001`).** It overrides only `Execute` and `ExecuteAsync`, whose signatures have been stable since EF Core 3. EF Core's own operators (`Include`, `AsNoTracking`...) check for that type, so a plain `IAsyncQueryProvider` decorator would disable them. Considered and rejected: replacing `IQueryCompiler` for regular queries (much larger internal surface; it is only subclassed for compiled queries), a custom `DbSet<T>` through `IDbSetSource` (also internal and with a far larger surface), a cache-key generator plus runtime parameters (needs `QueryCompilationContext`, which the interceptor does not receive).
 - **The internal APIs are guarded by tests.** `EfCoreCompatibilityTests` checks the signatures of `EntityQueryProvider` and `QueryCompiler`, how EF Core calls them, and that the filter is still applied, and the suite can run against any EF Core version with `-p:EfCoreVersion=...` (see [CONTRIBUTING](../CONTRIBUTING.md#validating-a-new-ef-core-version)). Every new EF Core version, including patches, is validated that way before the dependency is raised.
-- **Explicit mode is kept.** Registering only the interceptors keeps the previous behaviour; `ApplyAccessFilter(action)` and `IgnoreAccessFilter()` work in both modes.
+- **Explicit mode is kept.** Registering only the interceptors keeps the previous behavior; `ApplyAccessFilter(action)` and `IgnoreAccessFilter()` work in both modes.
 - **Fail closed.** Whatever the provider cannot see (compiled queries with `CompiledQueries = Throw`, queries built outside it) is still checked by the interceptor: querying a protected entity without a guard throws. Without the interceptor, EF Core cannot translate the markers.
 - **Compiled queries: filtered by default, opt-in fail-closed or bypass.** `EF.CompileQuery` bypasses the query provider and is compiled once for every subject, so it cannot carry a per-subject filter. `AccessOptions.CompiledQueries` defaults to `Filter`, which runs each execution through the regular pipeline (rebinding the `DbContext` and the compiled-query parameters): safe and transparent, at the cost of the compilation benefit. `Throw` forbids them. `AllowUnfiltered` exists for projects that already rely on compiled queries without filtering; it is explicit, global, and reported through `OnAfterAccessFilter` on every execution. Both `Filter` and `AllowUnfiltered` need a subclass of EF Core's `QueryCompiler` (internal API) that overrides only `CreateCompiledQuery` and `CreateCompiledAsyncQuery`; the rest of the compiler is untouched.
 - **Raw SQL.** `FromSql*` roots are entity query roots and get the filter as any other root. `Database.SqlQuery*` and `Database.ExecuteSql*` do not target an entity type and are out of scope.
 - **Missing identity or context denies by default.** `Throw`, `Allow` or a per-entity handler (including a custom predicate that goes to SQL) are available.
 - **Before and After events.** Before can add predicates or bypass the filter; After reports the decision, the predicate and the denied columns.
-- **`IgnoreAccessFilter()` is opt-in and audited.** The integrator authorises it through `CanIgnoreAccessFilter`; it is never allowed by default.
+- **`IgnoreAccessFilter()` is opt-in and audited.** The integrator authorizes it through `CanIgnoreAccessFilter`; it is never allowed by default.
 - **Automatic filtering instead of EF Core global query filters.** Pre-filtered sets exposed by the `DbContext` remain an option in explicit mode.
 
 ## Navigations
@@ -44,7 +44,7 @@ This document records the main design decisions of RowAccess.EntityFrameworkCore
 ## Columns
 
 - **Rows first, columns later.** Existing column denial is kept, but per-row column visibility (`CASE` per row) was rejected as too heavy for the generated SQL.
-- **Denied columns are omitted from projections** (value `default`, not in the SQL). In `Where`, `OrderBy`, joins or when materialising the whole entity they throw. A condition is never dropped silently.
+- **Denied columns are omitted from projections** (value `default`, not in the SQL). In `Where`, `OrderBy`, joins or when materializing the whole entity they throw. A condition is never dropped silently.
 - **Denied columns are merged across active rules (union).** If any rule hides a column, it is hidden for the whole query. More restrictive, but never shows too much.
 
 ## Writes
@@ -72,6 +72,6 @@ This document records the main design decisions of RowAccess.EntityFrameworkCore
 
 - **microsoft/RulesEngine as the rules engine.** It evaluates C# expressions written as text (through System.Linq.Dynamic.Core) compiled into in-memory delegates. It does not produce an `IQueryable` that EF Core can translate to SQL, and it brings back free-form expressions (Dynamic LINQ had CVE-2023-32571).
 - **Native PostgreSQL row-level security as the only mechanism.** The library must be database-agnostic and also handle columns.
-- **EF Core global query filters on their own.** Fixed shape, no column handling and no fail-closed behaviour.
+- **EF Core global query filters on their own.** Fixed shape, no column handling and no fail-closed behavior.
 - **EF Core 10 named global query filter with a fixed shape.** It would generate SQL with dead branches, limit `Values` rules to declared properties, and on required navigations EF Core drops the source row (inner join), against the "target becomes default" decision.
 - **Replacing EF Core's `IQueryCompiler` or query provider.** Full control, but it relies on internal APIs that break between EF Core versions.
