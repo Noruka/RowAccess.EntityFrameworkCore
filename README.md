@@ -1,8 +1,13 @@
 # <img src="https://raw.githubusercontent.com/Noruka/RowAccess.EntityFrameworkCore/master/assets/icon.png" alt="" width="40" height="40" align="top"> RowAccess.EntityFrameworkCore
 
-[![NuGet](https://img.shields.io/nuget/vpre/RowAccess.EntityFrameworkCore.svg?label=RowAccess.EntityFrameworkCore)](https://www.nuget.org/packages/RowAccess.EntityFrameworkCore)
-[![NuGet](https://img.shields.io/nuget/vpre/RowAccess.EntityFrameworkCore.AspNetCore.svg?label=RowAccess.EntityFrameworkCore.AspNetCore)](https://www.nuget.org/packages/RowAccess.EntityFrameworkCore.AspNetCore)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/Noruka/RowAccess.EntityFrameworkCore/blob/master/LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/Noruka/RowAccess.EntityFrameworkCore?include_prereleases&label=release)](https://github.com/Noruka/RowAccess.EntityFrameworkCore/releases)
+[![RowAccess.EntityFrameworkCore on NuGet](https://img.shields.io/nuget/vpre/RowAccess.EntityFrameworkCore?label=RowAccess.EntityFrameworkCore)](https://www.nuget.org/packages/RowAccess.EntityFrameworkCore)
+[![RowAccess.EntityFrameworkCore downloads](https://img.shields.io/nuget/dt/RowAccess.EntityFrameworkCore?label=downloads)](https://www.nuget.org/packages/RowAccess.EntityFrameworkCore)
+[![RowAccess.EntityFrameworkCore.AspNetCore on NuGet](https://img.shields.io/nuget/vpre/RowAccess.EntityFrameworkCore.AspNetCore?label=RowAccess.EntityFrameworkCore.AspNetCore)](https://www.nuget.org/packages/RowAccess.EntityFrameworkCore.AspNetCore)
+[![RowAccess.EntityFrameworkCore.AspNetCore downloads](https://img.shields.io/nuget/dt/RowAccess.EntityFrameworkCore.AspNetCore?label=downloads)](https://www.nuget.org/packages/RowAccess.EntityFrameworkCore.AspNetCore)
+[![License: MIT](https://img.shields.io/github/license/Noruka/RowAccess.EntityFrameworkCore)](LICENSE)
+[![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)](https://dotnet.microsoft.com/)
+[![EF Core 10+](https://img.shields.io/badge/EF%20Core-10%2B-512BD4)](https://learn.microsoft.com/ef/core/)
 
 Row-level access control for EF Core 10+. You declare, per entity, which rows a subject (a user, a role or a machine client) may read, create, update or delete. RowAccess turns those rules into ordinary LINQ predicates that EF Core translates to SQL, so the database only returns the rows the caller is allowed to see. It does not depend on any specific database provider.
 
