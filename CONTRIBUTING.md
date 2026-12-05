@@ -78,6 +78,8 @@ dotnet test RowAccess.EntityFrameworkCore.slnx -p:EfCoreVersion=11.0.0
 dotnet test RowAccess.EntityFrameworkCore.slnx -p:EfCoreVersion=<exact preview version> -p:NpgsqlVersion=<exact preview version>
 ```
 
+The package depends on EF Core `[10.0.0, 11.0.0)`, so a new major version restores with warning NU1608; widening that range is part of releasing the matching major version of RowAccess.
+
 | Property | Default | Applies to |
 |---|---|---|
 | `EfCoreVersion` | `10.0.*` | `Microsoft.EntityFrameworkCore`, `.Relational`, `.Sqlite` and `.SqlServer` |

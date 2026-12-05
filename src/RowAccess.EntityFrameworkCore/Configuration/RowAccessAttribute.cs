@@ -6,7 +6,7 @@ namespace RowAccess.EntityFrameworkCore;
 /// </summary>
 /// <remarks>
 /// Marked entities are found in the EF model the first time a DbContext uses the options (or when
-/// <see cref="AccessOptions.ApplyModel"/> is called). The attribute is not inherited: mark each type of a hierarchy.
+/// <see cref="AccessOptions.ApplyModel"/> is called). Mark only the root of an entity hierarchy: derived entity types use its rules and name, and marking them is a validation error.
 /// </remarks>
 /// <param name="name">The stable name stored in <see cref="AccessGrant.Entity"/>. When omitted, the type name formatted with <see cref="AccessOptions.EntityNames(EntityNameStyle)"/> (lowercase by default).</param>
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = false)]

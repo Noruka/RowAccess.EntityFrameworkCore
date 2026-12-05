@@ -34,7 +34,8 @@ public class DiagnosticsTests
 
         var rejected = Assert.Single(logs.Entries, e => e.Id.Id == RowAccessEventIds.QueryRejected);
         Assert.Equal(LogLevel.Warning, rejected.Level);
-        Assert.IsType<UnguardedQueryException>(rejected.Exception);
+        Assert.Null(rejected.Exception);
+        Assert.Contains(nameof(UnguardedQueryException), rejected.Message, StringComparison.Ordinal);
     }
 
     [Fact]

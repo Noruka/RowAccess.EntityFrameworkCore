@@ -8,6 +8,7 @@
     <RepositoryUrl>https://github.com/Noruka/RowAccess.EntityFrameworkCore</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageReleaseNotes>https://github.com/Noruka/RowAccess.EntityFrameworkCore/blob/master/CHANGELOG.md</PackageReleaseNotes>
     <PackageIcon>icon.png</PackageIcon>
     <PackageTags>efcore;entityframeworkcore;row-level-security;access-control;authorization;multitenancy</PackageTags>
     <VersionPrefix>10.0.0</VersionPrefix>

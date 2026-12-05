@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 
 namespace RowAccess.EntityFrameworkCore;
 
@@ -37,6 +38,9 @@ public sealed class AccessDbContextFactory<TContext>
     public TContext CreateDbContext()
     {
         var db = _pool.CreateDbContext();
+        // EF Core only resets the services of a context it has initialized; initializing them here clears the access
+        // context on return to the pool even if this lease never runs a query.
+        _ = db.GetService<ICurrentDbContext>();
         db.SetAccessContext(_access);
         return db;
     }

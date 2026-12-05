@@ -6,9 +6,10 @@ namespace RowAccess.EntityFrameworkCore;
 /// </summary>
 /// <remarks>
 /// A pooled context cannot receive the access context in its constructor. <see cref="AccessDbContextFactory{TContext}"/>
-/// assigns it when the instance is leased, and the instance must clear it (pass <see langword="null"/>) when it is returned
-/// to the pool, typically in <c>Dispose</c>/<c>DisposeAsync</c>. Without an access context it behaves as
-/// <see cref="EmptyAccessContext"/>.
+/// assigns it when the instance is leased. When the context is configured with <c>UseRowAccess</c>, RowAccess clears it
+/// (passes <see langword="null"/>) when EF Core returns the instance to the pool; with only the interceptors registered, the
+/// instance must clear it itself, typically in <c>Dispose</c>/<c>DisposeAsync</c>. Clearing it there is recommended in both
+/// cases. Without an access context it behaves as <see cref="EmptyAccessContext"/>.
 /// </remarks>
 public interface IPoolableAccessDbContext : IAccessDbContext
 {

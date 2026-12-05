@@ -85,7 +85,7 @@ public class QueryShapeTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void AutoInclude_towards_a_protected_entity_requires_IgnoreAutoIncludes()
+    public void AutoInclude_towards_a_protected_entity_is_a_model_validation_error()
     {
         using var env = new TestEnv();
         env.AddGrants(AccessGrant.Create("u:eva", "1", "employees.read", nameof(Employee), AccessRule.All()));
@@ -93,8 +93,10 @@ public class QueryShapeTests(ITestOutputHelper output)
         using (var loader = env.AsBypass()) ac.LoadGrantsAsync(new EfAccessGrantStore(loader)).GetAwaiter().GetResult();
         using var db = new AutoIncludeDb(env.DbOptions, ac, env.Options);
 
-        Assert.Throws<UnguardedQueryException>(() => db.Employees.ApplyAccessFilter().ToList());
-        Assert.Equal(3, db.Employees.ApplyAccessFilter().IgnoreAutoIncludes().ToList().Count);
+        var error = Assert.Throws<InvalidOperationException>(() => db.Employees.ApplyAccessFilter().IgnoreAutoIncludes().ToList());
+        Assert.Contains("Employee.Vacations auto-includes Vacation", error.Message);
+        using var valid = new TestDb(env.DbOptions, ac, env.Options);
+        Assert.Equal(3, valid.Employees.ApplyAccessFilter().ToList().Count);
     }
 }
 

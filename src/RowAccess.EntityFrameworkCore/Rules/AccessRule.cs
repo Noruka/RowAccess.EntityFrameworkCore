@@ -17,12 +17,16 @@ public sealed class AccessRule
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         Converters = { new JsonStringEnumConverter() },
+
+        // A misspelled member (for example "deniedColums") fails instead of silently dropping a restriction.
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
     };
 
     /// <summary>Gets or sets the rule format version. Only version 1 is supported.</summary>
     public int Version { get; set; } = 1;
 
-    /// <summary>Gets or sets the rule kind.</summary>
+    /// <summary>Gets or sets the rule kind. It is required in JSON, so a missing kind never means <see cref="RuleKind.All"/>.</summary>
+    [JsonRequired]
     public RuleKind Kind { get; set; }
 
     /// <summary>Gets or sets the property or named path compared by a <see cref="RuleKind.Values"/> rule.</summary>

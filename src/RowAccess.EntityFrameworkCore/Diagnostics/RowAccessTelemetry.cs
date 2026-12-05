@@ -17,8 +17,9 @@ internal static class RowAccessTelemetry
     public const string BehaviorTag = "rowaccess.write.behavior";
     public const string ErrorTypeTag = "error.type";
 
+    // The informational version ends in "+<commit sha>"; instrumentation scopes expect a semver.
     private static readonly string? Version = typeof(RowAccessTelemetry).Assembly
-        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion?.Split('+')[0];
 
     // Building a filter takes microseconds; loading grants and validating writes take milliseconds.
     private static readonly InstrumentAdvice<double> ShortDurations = new()
@@ -100,6 +101,7 @@ internal static class RowAccessTelemetry
             QueriesRejected.Add(1, new KeyValuePair<string, object?>(ErrorTypeTag, errorType));
         }
 
-        RowAccessLog.QueryRejected(logger, errorType, exception);
+        // The exception itself is not logged: its message can contain client-controlled values.
+        RowAccessLog.QueryRejected(logger, errorType);
     }
 }

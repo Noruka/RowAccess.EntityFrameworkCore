@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -99,6 +100,10 @@ public class EfCoreCompatibilityTests(ITestOutputHelper output)
     // ---------------------------------------------------------------------------------------------------------------
     // Shape of the internal types RowAccess subclasses
     // ---------------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void StateManager_can_still_cascade_without_forcing()
+        => Assert.NotNull(typeof(IStateManager).GetMethod(nameof(IStateManager.CascadeChanges), [typeof(bool)]));
 
     [Fact]
     public void EntityQueryProvider_can_still_be_subclassed_by_AccessQueryProvider()

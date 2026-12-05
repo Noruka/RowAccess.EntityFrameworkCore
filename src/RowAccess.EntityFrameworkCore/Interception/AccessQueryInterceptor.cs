@@ -1,7 +1,9 @@
+using System.ComponentModel;
 using System.Linq.Expressions;
 using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Query;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -39,6 +41,7 @@ public sealed class AccessQueryInterceptor : IQueryExpressionInterceptor
     public AccessOptions Options => _options;
 
     /// <summary>Gets how many queries this interceptor has processed. EF Core only calls it when it compiles a query.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public int Invocations => Volatile.Read(ref _invocations);
 
     /// <inheritdoc />
@@ -55,21 +58,22 @@ public sealed class AccessQueryInterceptor : IQueryExpressionInterceptor
         if (AccessQueryCompiler.CompilingUnfiltered)
         {
             // A compiled query allowed by CompiledQueryBehavior.AllowUnfiltered: only the markers are removed.
-            return new Rewriter(_options, new MarkerCollector(), null).RewriteTrusted(queryExpression);
+            return new Rewriter(_options, new MarkerCollector(), null, null).RewriteTrusted(queryExpression);
         }
 
         try
         {
+            var model = eventData.Context?.Model;
             var collector = new MarkerCollector();
             collector.Visit(queryExpression);
-            CheckAutoIncludes(queryExpression, collector, eventData.Context?.Model);
+            CheckDeleteCascades(queryExpression, model);
             var writeGuard = AllowedWriteGuard(queryExpression);
             if (writeGuard is not null && IsMarker(writeGuard, AccessMarkers.GuardUpdateMethod))
             {
-                CheckUpdateSetters((MethodCallExpression)queryExpression, writeGuard, eventData.Context?.Model);
+                CheckUpdateSetters((MethodCallExpression)queryExpression, writeGuard, model);
             }
 
-            return new Rewriter(_options, collector, writeGuard).Rewrite(queryExpression);
+            return new Rewriter(_options, collector, writeGuard, model).Rewrite(queryExpression);
         }
         catch (AccessControlException ex)
         {
@@ -80,9 +84,10 @@ public sealed class AccessQueryInterceptor : IQueryExpressionInterceptor
 
     /// <summary>
     /// ExecuteUpdate and ExecuteDelete require their source to carry the guard of that action. Any other use of a write
-    /// guard, such as reading with the delete rules, is rejected.
+    /// guard, such as reading with the delete rules, is rejected. Protected rows must be the guard's own rows: only operators
+    /// that keep them (filters, ordering, paging, tags) may stand between the guard and the bulk operation.
     /// </summary>
-    private static MethodCallExpression? AllowedWriteGuard(Expression query)
+    private MethodCallExpression? AllowedWriteGuard(Expression query)
     {
         if (query is not MethodCallExpression top || top.Arguments.Count == 0)
         {
@@ -100,6 +105,8 @@ public sealed class AccessQueryInterceptor : IQueryExpressionInterceptor
             return null;
         }
 
+        var action = required == AccessMarkers.GuardDeleteMethod ? nameof(AccessAction.Delete) : nameof(AccessAction.Update);
+        var written = ElementType(top.Arguments[0].Type);
         for (var e = top.Arguments[0]; e is MethodCallExpression mc && mc.Arguments.Count > 0; e = mc.Arguments[0])
         {
             if (IsMarker(mc, required))
@@ -109,8 +116,14 @@ public sealed class AccessQueryInterceptor : IQueryExpressionInterceptor
 
             if (IsAnyGuard(mc))
             {
-                var action = required == AccessMarkers.GuardDeleteMethod ? nameof(AccessAction.Delete) : nameof(AccessAction.Update);
                 throw new AccessDeniedException($"{top.Method.Name} requires ApplyAccessFilter(AccessAction.{action}) as its source.");
+            }
+
+            if (_options.IsProtected(written) && !KeepsRows(mc))
+            {
+                throw new AccessDeniedException(
+                    $"{top.Method.Name} on {written.Name} must run on the rows of ApplyAccessFilter(AccessAction.{action}) on {written.Name}; " +
+                    $"{mc.Method.Name} does not keep them.");
             }
         }
 
@@ -119,11 +132,40 @@ public sealed class AccessQueryInterceptor : IQueryExpressionInterceptor
     }
 
     /// <summary>
+    /// Operators that return rows of the entity their source reads, as its type or a derived one, without projecting or joining
+    /// them. IgnoreQueryFilters can return more rows than its source, but only EF Core query filters are dropped, not the guard's.
+    /// </summary>
+    private static bool KeepsRows(MethodCallExpression mc)
+        => (mc.Method.DeclaringType == typeof(Queryable)
+                ? mc.Method.Name is nameof(Queryable.Where) or nameof(Queryable.OfType) or nameof(Queryable.OrderBy) or nameof(Queryable.OrderByDescending)
+                    or nameof(Queryable.ThenBy) or nameof(Queryable.ThenByDescending) or nameof(Queryable.Skip) or nameof(Queryable.Take)
+                : mc.Method.DeclaringType == typeof(EntityFrameworkQueryableExtensions)
+                  && mc.Method.Name is nameof(EntityFrameworkQueryableExtensions.TagWith) or nameof(EntityFrameworkQueryableExtensions.TagWithCallSite)
+                    or nameof(EntityFrameworkQueryableExtensions.AsNoTracking) or nameof(EntityFrameworkQueryableExtensions.AsTracking)
+                    or nameof(EntityFrameworkQueryableExtensions.IgnoreQueryFilters) or nameof(EntityFrameworkQueryableExtensions.IgnoreAutoIncludes))
+           && ElementType(mc.Arguments[0].Type).IsAssignableFrom(ElementType(mc.Type));
+
+    /// <summary>
     /// ExecuteUpdate does not validate the new values row by row, so it may not set any property the update rule depends
     /// on; otherwise it could move rows out of the subject's reach. SaveChanges validates the resulting row instead.
+    /// Setters that cannot be read as a member of the entity are rejected.
     /// </summary>
-    private static void CheckUpdateSetters(MethodCallExpression executeUpdate, MethodCallExpression guard, Microsoft.EntityFrameworkCore.Metadata.IModel? model)
+    private static void CheckUpdateSetters(MethodCallExpression executeUpdate, MethodCallExpression guard, IModel? model)
     {
+        var entity = guard.Method.GetGenericArguments()[0];
+        var cannotVerify = new AccessDeniedException(
+            $"ExecuteUpdate on {entity.Name} cannot verify its setters against the update rule. Use SaveChanges, which validates the resulting row.");
+        if (executeUpdate.Arguments is not [_, NewArrayExpression setters])
+        {
+            throw cannotVerify;
+        }
+
+        var targets = setters.Expressions
+            .Select(s => s is NewExpression { Arguments: [LambdaExpression selector, ..] } && RootMember(selector.Body, selector.Parameters[0]) is { } name
+                ? name
+                : throw cannotVerify)
+            .ToList();
+
         if (guard.Arguments[0] is not MethodCallExpression filter || !IsMarker(filter, AccessMarkers.FilterMethod))
         {
             return;
@@ -133,70 +175,158 @@ public sealed class AccessQueryInterceptor : IQueryExpressionInterceptor
         var x = predicate.Parameters[0];
         var used = new HashSet<string>();
         var entityType = model?.FindEntityType(x.Type);
-        new MemberFinder(m =>
+        new ChainFinder(e =>
         {
-            if (m.Expression != x)
+            if (RootMember(e, x) is not { } name)
             {
                 return;
             }
 
-            var nav = entityType?.FindNavigation(m.Member.Name);
-            if (nav is null)
+            used.Add(name);
+            foreach (var p in entityType?.FindNavigation(name)?.ForeignKey.Properties ?? [])
             {
-                used.Add(m.Member.Name);
-            }
-            else
-            {
-                foreach (var p in nav.ForeignKey.Properties)
-                {
-                    used.Add(p.Name);
-                }
+                used.Add(p.Name);
             }
         }).Visit(predicate.Body);
 
-        if (executeUpdate.Arguments.Count < 2 || executeUpdate.Arguments[1] is not NewArrayExpression setters)
+        if (targets.FirstOrDefault(used.Contains) is { } target)
         {
-            return;
-        }
-
-        foreach (var setter in setters.Expressions.OfType<NewExpression>())
-        {
-            if (setter.Arguments[0] is LambdaExpression { Body: MemberExpression target } && used.Contains(target.Member.Name))
-            {
-                throw new AccessDeniedException(
-                    $"ExecuteUpdate cannot set {x.Type.Name}.{target.Member.Name} because the update rule depends on it. Use SaveChanges, which validates the resulting row.");
-            }
+            throw new AccessDeniedException(
+                $"ExecuteUpdate cannot set {entity.Name}.{target} because the update rule depends on it. Use SaveChanges, which validates the resulting row.");
         }
     }
 
-    private sealed class MemberFinder(Action<MemberExpression> onMember) : ExpressionVisitor
+    private sealed class ChainFinder(Action<Expression> onChain) : ExpressionVisitor
     {
-        protected override Expression VisitMember(MemberExpression node) { onMember(node); return base.VisitMember(node); }
+        protected override Expression VisitMember(MemberExpression node) { onChain(node); return base.VisitMember(node); }
+        protected override Expression VisitMethodCall(MethodCallExpression node) { onChain(node); return base.VisitMethodCall(node); }
     }
 
     /// <summary>
-    /// AutoInclude is not part of the tree (EF Core adds it later) and cannot be filtered. If a queried protected entity
-    /// auto-includes another protected entity, IgnoreAutoIncludes() is required.
+    /// The member of <paramref name="x"/> at the root of a chain such as <c>x.Address.City</c> or <c>EF.Property(x, "Name")</c>,
+    /// or <see langword="null"/> if <paramref name="e"/> is not such a chain.
     /// </summary>
-    private void CheckAutoIncludes(Expression query, MarkerCollector collector, Microsoft.EntityFrameworkCore.Metadata.IModel? model)
+    private static string? RootMember(Expression e, ParameterExpression x) => StripConvert(e) switch
     {
-        if (model is null || collector.IgnoresAutoIncludes)
+        MemberExpression { Expression: { } source } m => StripConvert(source) == x ? m.Member.Name : RootMember(source, x),
+        MethodCallExpression mc when EfPropertyName(mc) is { } name => StripConvert(mc.Arguments[0]) == x ? name : RootMember(mc.Arguments[0], x),
+        _ => null,
+    };
+
+    private static string? EfPropertyName(MethodCallExpression mc)
+        => mc.Method.DeclaringType == typeof(EF) && mc.Method.Name == nameof(EF.Property) && mc.Arguments[1] is ConstantExpression { Value: string name }
+            ? name
+            : null;
+
+    private static Expression StripConvert(Expression e)
+        => e is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked or ExpressionType.TypeAs } u ? StripConvert(u.Operand) : e;
+
+    /// <summary>
+    /// ExecuteDelete runs in the database, where Cascade and SetNull foreign keys change dependent rows that RowAccess never
+    /// sees. SaveChanges loads and validates those dependents instead.
+    /// </summary>
+    private void CheckDeleteCascades(Expression query, IModel? model)
+    {
+        if (model is null
+            || query is not MethodCallExpression { Method.Name: "ExecuteDelete" or "ExecuteDeleteAsync", Arguments: [var source, ..] } top
+            || model.FindEntityType(ElementType(source.Type)) is not { } root)
         {
             return;
         }
 
-        foreach (var root in collector.GuardedTypes)
+        foreach (var fk in AccessSaveChangesInterceptor.CascadesFrom(root))
         {
-            foreach (var nav in model.FindEntityType(root)?.GetNavigations() ?? [])
+            if (AccessSaveChangesInterceptor.ProtectedReached(_options, fk, []) is { } dependent)
             {
-                if (nav.IsEagerLoaded && _options.IsProtected(nav.TargetEntityType.ClrType))
-                {
-                    throw new UnguardedQueryException(
-                        $"{root.Name}.{nav.Name} auto-includes {nav.TargetEntityType.ClrType.Name}, which is protected. " +
-                        "Use IgnoreAutoIncludes() and an explicit Include (collections are filtered).");
-                }
+                throw new AccessDeniedException(
+                    $"{top.Method.Name} on {root.ClrType.Name} would cascade in the database to protected {dependent.ClrType.Name}; " +
+                    "delete through SaveChanges, which validates dependents.");
             }
         }
+    }
+
+    /// <summary>The entities reached from <paramref name="type"/>, or from its derived types, through the navigation <paramref name="name"/>.</summary>
+    private static IEnumerable<IEntityType> NavigationTargets(IEntityType type, string name)
+        => type.GetDerivedTypesInclusive()
+            .Select(t => (INavigationBase?)t.FindNavigation(name) ?? t.FindSkipNavigation(name))
+            .OfType<INavigationBase>()
+            .Select(n => n.TargetEntityType)
+            .Distinct();
+
+    /// <summary>
+    /// The entities each segment of <c>Include("A.B")</c> reaches, in order. EF Core resolves each segment on the entity
+    /// types reached so far, including their derived types.
+    /// </summary>
+    private static IEnumerable<IEntityType> IncludePathTargets(IModel model, Type root, string path)
+    {
+        IEnumerable<IEntityType> types = model.FindEntityType(root) is { } entityType ? [entityType] : [];
+        foreach (var segment in path.Split('.'))
+        {
+            types = types.SelectMany(t => NavigationTargets(t, segment)).ToList();
+            foreach (var type in types)
+            {
+                yield return type;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The types a query result is made of: the type itself, the members of anonymous types, collection elements, grouping
+    /// keys and the type arguments of other generic types (tuples, KeyValuePair, Nullable, wrappers). Lambdas, such as the
+    /// setters of ExecuteUpdate, are not materialized.
+    /// </summary>
+    private static IEnumerable<Type> ResultTypes(Type type, HashSet<Type>? seen = null)
+    {
+        seen ??= [];
+        if (typeof(Delegate).IsAssignableFrom(type) || typeof(Expression).IsAssignableFrom(type) || !seen.Add(type))
+        {
+            yield break;
+        }
+
+        yield return type;
+        IEnumerable<Type> parts = IsAnonymous(type) ? type.GetProperties().Select(p => p.PropertyType)
+            : CollectionElement(type) is { } element ? [element]
+            : type != typeof(string) && typeof(System.Collections.IEnumerable).IsAssignableFrom(type) ? [typeof(object)] // (IEnumerable)c.Orders
+            : type.GetGenericArguments();
+        if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IGrouping<,>))
+        {
+            parts = parts.Append(type.GetGenericArguments()[0]);
+        }
+
+        foreach (var part in parts.SelectMany(p => ResultTypes(p, seen)))
+        {
+            yield return part;
+        }
+    }
+
+    private static LambdaExpression? Unquote(Expression e)
+        => (e is UnaryExpression { NodeType: ExpressionType.Quote } q ? q.Operand : e) as LambdaExpression;
+
+    /// <summary>
+    /// Anonymous types carry whole entities between operators, for example the transparent identifiers the compiler
+    /// generates for query syntax (<c>new { v, e }</c>). Their members are not navigations.
+    /// </summary>
+    private static bool IsAnonymous(Type type)
+        => type.IsGenericType && type.IsSealed && type.Name.Contains("AnonymousType", StringComparison.Ordinal)
+           && Attribute.IsDefined(type, typeof(System.Runtime.CompilerServices.CompilerGeneratedAttribute));
+
+    private static Type? CollectionElement(Type t)
+    {
+        if (t == typeof(string) || !typeof(System.Collections.IEnumerable).IsAssignableFrom(t))
+        {
+            return null;
+        }
+
+        var e = t.GetInterfaces().Prepend(t)
+            .FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>));
+        return e?.GetGenericArguments()[0];
+    }
+
+    private static Type ElementType(Type t)
+    {
+        var q = t.GetInterfaces().Prepend(t)
+            .FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IQueryable<>));
+        return q?.GetGenericArguments()[0] ?? t;
     }
 
     private static bool IsAnyGuard(MethodCallExpression mc)
@@ -204,21 +334,43 @@ public sealed class AccessQueryInterceptor : IQueryExpressionInterceptor
 
     private sealed class MarkerCollector : ExpressionVisitor
     {
+        private readonly Dictionary<Type, HashSet<string>> _denied = new();
+
         public HashSet<Expression> GuardedRoots { get; } = new(ReferenceEqualityComparer.Instance);
-        public Dictionary<Type, HashSet<string>> Denied { get; } = new();
         /// <summary>The filter of each navigation target, by type. Within one query the subject is the same.</summary>
         public Dictionary<Type, LambdaExpression> Navs { get; } = new();
-        public HashSet<Type> GuardedTypes { get; } = new();
-        public bool IgnoresAutoIncludes { get; private set; }
+        /// <summary>
+        /// The types bound into DTOs or handed to client code: member assignments, constructor arguments of types that are not
+        /// anonymous, and the arguments and instance of methods that are not LINQ or EF Core operators.
+        /// </summary>
+        public List<Type> Bound { get; } = [];
+
+        /// <summary>
+        /// The denied columns of every guarded type that <paramref name="t"/> can hold or be held by (its hierarchy, its
+        /// interfaces, object), matched by name; <see langword="null"/> if no guarded type is related.
+        /// </summary>
+        public IReadOnlySet<string>? DeniedFor(Type t)
+        {
+            HashSet<string>? result = null;
+            foreach (var (type, set) in _denied)
+            {
+                if (type.IsAssignableFrom(t) || t.IsAssignableFrom(type))
+                {
+                    (result ??= []).UnionWith(set);
+                }
+            }
+
+            return result;
+        }
 
         private static LambdaExpression Unquote(Expression arg)
             => (LambdaExpression)(arg is UnaryExpression { NodeType: ExpressionType.Quote } q ? q.Operand : arg);
 
         private void AddDenied(Type t, LambdaExpression lambda)
         {
-            if (!Denied.TryGetValue(t, out var set))
+            if (!_denied.TryGetValue(t, out var set))
             {
-                Denied[t] = set = new HashSet<string>();
+                _denied[t] = set = new HashSet<string>();
             }
 
             if (lambda.Body is NewArrayExpression arr)
@@ -236,14 +388,8 @@ public sealed class AccessQueryInterceptor : IQueryExpressionInterceptor
 
         protected override Expression VisitMethodCall(MethodCallExpression node)
         {
-            if (node.Method.Name == nameof(EntityFrameworkQueryableExtensions.IgnoreAutoIncludes))
-            {
-                IgnoresAutoIncludes = true;
-            }
-
             if (IsAnyGuard(node))
             {
-                GuardedTypes.Add(node.Method.GetGenericArguments()[0]);
                 AddDenied(node.Method.GetGenericArguments()[0], Unquote(node.Arguments[1]));
                 if (Unquote(node.Arguments[2]).Body is NewArrayExpression navs)
                 {
@@ -264,7 +410,58 @@ public sealed class AccessQueryInterceptor : IQueryExpressionInterceptor
             {
                 MarkRoot(node.Arguments[0]);
             }
+            else if (node.Method.DeclaringType is { } declaring && declaring != typeof(Queryable) && declaring != typeof(Enumerable)
+                     && declaring != typeof(AccessMarkers) && declaring.Namespace?.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal) != true)
+            {
+                // Translatable methods (string, Math...) only receive columns; a client method may receive whole entities.
+                node.Arguments.ToList().ForEach(AddBound);
+                if (node.Object is { } instance)
+                {
+                    AddBound(instance);
+                }
+            }
+
             return base.VisitMethodCall(node);
+        }
+
+        protected override MemberAssignment VisitMemberAssignment(MemberAssignment node)
+        {
+            AddBound(node.Expression);
+            return base.VisitMemberAssignment(node);
+        }
+
+        protected override Expression VisitNew(NewExpression node)
+        {
+            if (!IsAnonymous(node.Type))
+            {
+                node.Arguments.ToList().ForEach(AddBound);
+            }
+
+            return base.VisitNew(node);
+        }
+
+        /// <summary>
+        /// Binds a value with its own type, also when boxed to object, and each branch of a conditional or coalesce. What is
+        /// still typed as object is bound as object, which <see cref="DeniedFor"/> relates to every guarded type.
+        /// </summary>
+        private void AddBound(Expression e)
+        {
+            switch (StripConvert(e))
+            {
+                case ConditionalExpression c:
+                    AddBound(c.IfTrue);
+                    AddBound(c.IfFalse);
+                    break;
+                case BinaryExpression { NodeType: ExpressionType.Coalesce } b:
+                    AddBound(b.Left);
+                    AddBound(b.Right);
+                    break;
+                case ConstantExpression:
+                    break;
+                case var value:
+                    Bound.Add(value.Type);
+                    break;
+            }
         }
 
         private void MarkRoot(Expression e)
@@ -278,7 +475,7 @@ public sealed class AccessQueryInterceptor : IQueryExpressionInterceptor
         }
     }
 
-    private sealed class Rewriter(AccessOptions options, MarkerCollector collector, MethodCallExpression? allowedWriteGuard) : ExpressionVisitor
+    private sealed class Rewriter(AccessOptions options, MarkerCollector collector, MethodCallExpression? allowedWriteGuard, IModel? model) : ExpressionVisitor
     {
         private static readonly MethodInfo QueryableWhere = typeof(Queryable).GetMethods()
             .Single(m => m.Name == nameof(Queryable.Where) && m.GetParameters()[1].ParameterType.GetGenericArguments()[0].GetGenericArguments().Length == 2);
@@ -305,54 +502,31 @@ public sealed class AccessQueryInterceptor : IQueryExpressionInterceptor
         public Expression Rewrite(Expression root)
         {
             var result = Visit(root);
-            CheckMaterialized(ElementType(root.Type), new HashSet<Type>());
+            foreach (var type in collector.Bound.Prepend(ElementType(root.Type)))
+            {
+                CheckMaterialized(type);
+            }
+
             return result;
         }
 
         public Expression RewriteTrusted(Expression root) => Trusted(root);
 
         /// <summary>
-        /// Throws if the query result materializes a whole entity with denied columns, directly or inside an anonymous type,
-        /// a collection or a grouping.
+        /// Throws if the query result, or a value bound into a DTO, materializes a whole entity with denied columns, directly
+        /// or inside an anonymous type, a collection, a grouping or another generic type.
         /// </summary>
-        private void CheckMaterialized(Type type, HashSet<Type> seen)
+        private void CheckMaterialized(Type result)
         {
-            if (!seen.Add(type))
+            foreach (var type in ResultTypes(result))
             {
-                return;
-            }
-
-            if (collector.Denied.TryGetValue(type, out var d) && d.Count > 0)
-            {
-                throw new DeniedColumnException(
-                    $"The query returns whole {type.Name} entities but some columns are denied ({string.Join(", ", d)}). Use Select.");
-            }
-
-            if (IsAnonymous(type))
-            {
-                foreach (var property in type.GetProperties())
+                if (collector.DeniedFor(type) is { Count: > 0 } d)
                 {
-                    CheckMaterialized(property.PropertyType, seen);
+                    throw new DeniedColumnException(
+                        $"The query returns whole {type.Name} entities but some columns are denied ({string.Join(", ", d)}). Use Select.");
                 }
             }
-            else if (CollectionElement(type) is { } element)
-            {
-                CheckMaterialized(element, seen);
-            }
-
-            if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IGrouping<,>))
-            {
-                CheckMaterialized(type.GetGenericArguments()[0], seen);
-            }
         }
-
-        /// <summary>
-        /// Anonymous types carry whole entities between operators, for example the transparent identifiers the compiler
-        /// generates for query syntax (<c>new { v, e }</c>). Their members are not navigations.
-        /// </summary>
-        private static bool IsAnonymous(Type type)
-            => type.IsGenericType && type.IsSealed && type.Name.Contains("AnonymousType", StringComparison.Ordinal)
-               && Attribute.IsDefined(type, typeof(System.Runtime.CompilerServices.CompilerGeneratedAttribute));
 
         protected override Expression VisitMethodCall(MethodCallExpression node)
         {
@@ -389,11 +563,25 @@ public sealed class AccessQueryInterceptor : IQueryExpressionInterceptor
                 return base.VisitMethodCall(node);
             }
 
+            if (m.DeclaringType == typeof(EntityFrameworkQueryableExtensions) && m.Name == nameof(EntityFrameworkQueryableExtensions.Include)
+                && node.Arguments[1].Type == typeof(string))
+            {
+                CheckStringInclude(node);
+            }
+
             // Include(e => e.Items) becomes Include(e => e.Items.Where(filter)), which changes the lambda return type.
             if (m.DeclaringType == typeof(EntityFrameworkQueryableExtensions)
                 && m.Name is nameof(EntityFrameworkQueryableExtensions.Include) or nameof(EntityFrameworkQueryableExtensions.ThenInclude)
                 && node.Arguments.Count == 2 && Unquote(node.Arguments[1]) is { } include)
             {
+                // Included entities are materialized whole, so their denied columns would be loaded.
+                var included = CollectionElement(include.Body.Type) ?? include.Body.Type;
+                if (collector.DeniedFor(included) is { Count: > 0 } deniedIncluded)
+                {
+                    throw new DeniedColumnException(
+                        $"Include of {included.Name} loads whole entities but some columns are denied ({string.Join(", ", deniedIncluded)}). Use Select.");
+                }
+
                 var source = Visit(node.Arguments[0]);
                 var body = Visit(include.Body);
                 if (body.Type == include.Body.Type && source.Type == node.Arguments[0].Type)
@@ -415,40 +603,73 @@ public sealed class AccessQueryInterceptor : IQueryExpressionInterceptor
                 return Expression.Call(thenInclude, source, lambda);
             }
 
-            // EF.Property(x, "Column") must not bypass denied columns.
-            if (m.DeclaringType == typeof(EF) && m.Name == nameof(EF.Property)
-                && node.Arguments[1] is ConstantExpression { Value: string name }
-                && collector.Denied.TryGetValue(node.Arguments[0].Type, out var dn) && dn.Contains(name))
+            // EF.Property(x, "Column") must not bypass denied columns, nor EF.Property(x, "Navigation") the navigation filters.
+            if (m.DeclaringType == typeof(EF) && m.Name == nameof(EF.Property))
             {
-                return DeniedMember(node.Arguments[0].Type, name, node.Type);
+                var name = EfPropertyName(node) ?? throw new DeniedColumnException("EF.Property requires a constant property name.");
+                var instance = StripConvert(node.Arguments[0]).Type;
+                if (collector.DeniedFor(instance)?.Contains(name) == true)
+                {
+                    return DeniedMember(instance, name, node.Type);
+                }
+
+                if (LeadsToProtected(instance, name, node.Type))
+                {
+                    throw new DeniedColumnException(
+                        $"EF.Property({instance.Name}, \"{name}\") leads to a protected entity. Use the navigation property (x.{name}) so its access filter applies.");
+                }
             }
 
-            // Projections: all of Select/SelectMany; only the result selector of Join/GroupJoin/LeftJoin/RightJoin (keys are a
-            // use of the column); everything but the key of GroupBy.
-            if (m.DeclaringType == typeof(Queryable) && ProjectionArgsFrom(m) is { } firstProjection)
+            // Projections (Select/SelectMany, the result selector of joins, the element and result selectors of GroupBy) replace
+            // denied columns with their default value. Any other lambda (filters, ordering, keys, aggregates) uses the column,
+            // also inside a projection.
+            if (m.DeclaringType == typeof(Queryable) || m.DeclaringType == typeof(Enumerable))
             {
+                var depth = _projection;
                 var args = node.Arguments.ToArray();
                 for (var i = 0; i < args.Length; i++)
                 {
-                    var projection = i >= firstProjection && !(m.Name == nameof(Queryable.GroupBy) && i == 1);
-                    if (projection)
+                    if (IsProjectionArgument(m.Name, i))
                     {
-                        _projection++;
+                        _projection = m.DeclaringType == typeof(Queryable) ? depth + 1 : depth;
+                    }
+                    else if (Unquote(args[i]) is not null)
+                    {
+                        _projection = 0;
                     }
 
                     try { args[i] = Visit(args[i]); }
-                    finally
-                    {
-                        if (projection)
-                        {
-                            _projection--;
-                        }
-                    }
+                    finally { _projection = depth; }
                 }
                 return node.Update(null, args);
             }
             return base.VisitMethodCall(node);
         }
+
+        /// <summary>
+        /// <c>Include("Path")</c> cannot be rewritten with a filter, so it may not reach a protected entity. EF Core resolves
+        /// each segment on the entity types reached so far, including their derived types.
+        /// </summary>
+        private void CheckStringInclude(MethodCallExpression node)
+        {
+            var root = node.Method.GetGenericArguments()[0];
+            if (model is null || node.Arguments[1] is not ConstantExpression { Value: string path })
+            {
+                throw new UnguardedQueryException($"Include on {root.Name} with a string path cannot be verified. Use the lambda Include.");
+            }
+
+            if (IncludePathTargets(model, root, path).FirstOrDefault(options.IsProtectedEntity) is { } target)
+            {
+                throw new UnguardedQueryException(
+                    $"Include(\"{path}\") on {root.Name} reaches {target.ClrType.Name}, which is protected. " +
+                    "Use the lambda Include (collections are filtered) or project its columns.");
+            }
+        }
+
+        private bool LeadsToProtected(Type instance, string name, Type propertyType)
+            => options.IsProtected(propertyType)
+               || (CollectionElement(propertyType) is { } element && options.IsProtected(element))
+               || (model?.FindEntityType(instance) is { } entityType && NavigationTargets(entityType, name).Any(options.IsProtectedEntity));
 
         protected override Expression VisitMember(MemberExpression node)
         {
@@ -460,9 +681,9 @@ public sealed class AccessQueryInterceptor : IQueryExpressionInterceptor
             // v.Employee.Name becomes filter(v.Employee) ? v.Employee.Name : default
             if (node.Expression is MemberExpression nav && IsReferenceNavigation(nav))
             {
-                if (collector.Denied.TryGetValue(nav.Type, out var dnav) && dnav.Contains(node.Member.Name))
+                if (DeniedColumn(nav.Type, node) is { } column)
                 {
-                    return DeniedMember(nav.Type, node.Member.Name, node.Type);
+                    return column;
                 }
 
                 var (navExpr, cond) = GuardNavigation(nav);
@@ -491,28 +712,44 @@ public sealed class AccessQueryInterceptor : IQueryExpressionInterceptor
                 return FilterCollection(node, element);
             }
 
-            if (node.Expression is { } e && collector.Denied.TryGetValue(e.Type, out var denied))
+            if (node.Expression is { } e && DeniedColumn(e.Type, node) is { } denied)
             {
-                if (denied.Contains(node.Member.Name))
-                {
-                    return DeniedMember(e.Type, node.Member.Name, node.Type);
-                }
-
-                if (e is ParameterExpression)
-                {
-                    // An allowed member of the parameter: not a use of the whole entity.
-                    return node;
-                }
+                return denied;
             }
-            return base.VisitMember(node);
+
+            // An allowed, mapped member of the parameter: not a use of the whole entity.
+            return node.Expression is ParameterExpression ? node : base.VisitMember(node);
         }
 
-        private static int? ProjectionArgsFrom(MethodInfo m) => m.Name switch
+        /// <summary>
+        /// The replacement of <paramref name="node"/> if it reads a denied column of <paramref name="entity"/>, else null.
+        /// EF Core evaluates an unmapped member on the client by loading the whole entity, so it is rejected when columns are denied.
+        /// </summary>
+        private Expression? DeniedColumn(Type entity, MemberExpression node)
         {
-            nameof(Queryable.Select) or nameof(Queryable.SelectMany) => 1,
-            nameof(Queryable.Join) or nameof(Queryable.GroupJoin) or "LeftJoin" or "RightJoin" => 4,
-            nameof(Queryable.GroupBy) => 1,
-            _ => null
+            if (collector.DeniedFor(entity) is not { Count: > 0 } denied)
+            {
+                return null;
+            }
+
+            if (denied.Contains(node.Member.Name))
+            {
+                return DeniedMember(entity, node.Member.Name, node.Type);
+            }
+
+            return model?.FindEntityType(entity) is not { } entityType || entityType.FindMember(node.Member.Name) is not null
+                ? null
+                : throw new DeniedColumnException(
+                    $"{entity.Name}.{node.Member.Name} is not mapped, so EF Core would load whole {entity.Name} entities to evaluate it, " +
+                    $"but some columns are denied ({string.Join(", ", denied)}). Use mapped columns only.");
+        }
+
+        private static bool IsProjectionArgument(string method, int index) => method switch
+        {
+            nameof(Queryable.Select) or nameof(Queryable.SelectMany) => index >= 1,
+            nameof(Queryable.Join) or nameof(Queryable.GroupJoin) or "LeftJoin" or "RightJoin" => index >= 4,
+            nameof(Queryable.GroupBy) => index >= 2,
+            _ => false,
         };
 
         private bool IsReferenceNavigation(MemberExpression m)
@@ -602,12 +839,9 @@ public sealed class AccessQueryInterceptor : IQueryExpressionInterceptor
             return node.Update(args!);
         }
 
-        private static LambdaExpression? Unquote(Expression e)
-            => (e is UnaryExpression { NodeType: ExpressionType.Quote } q ? q.Operand : e) as LambdaExpression;
-
         protected override Expression VisitParameter(ParameterExpression node)
         {
-            if (_trusted == 0 && _projection > 0 && collector.Denied.TryGetValue(node.Type, out var d) && d.Count > 0)
+            if (_trusted == 0 && _projection > 0 && collector.DeniedFor(node.Type) is { Count: > 0 } d)
             {
                 throw new DeniedColumnException(
                     $"The whole {node.Type.Name} entity is projected but some columns are denied ({string.Join(", ", d)}). Project columns only.");
@@ -660,25 +894,6 @@ public sealed class AccessQueryInterceptor : IQueryExpressionInterceptor
         /// <summary>A constant default value. EF Core translates a constant better than a DefaultExpression in predicates.</summary>
         private static ConstantExpression DefaultConstant(Type t)
             => Expression.Constant(t.IsValueType ? Activator.CreateInstance(t) : null, t);
-
-        private static Type? CollectionElement(Type t)
-        {
-            if (t == typeof(string) || !typeof(System.Collections.IEnumerable).IsAssignableFrom(t))
-            {
-                return null;
-            }
-
-            var e = t.GetInterfaces().Prepend(t)
-                .FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>));
-            return e?.GetGenericArguments()[0];
-        }
-
-        private static Type ElementType(Type t)
-        {
-            var q = t.GetInterfaces().Prepend(t)
-                .FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IQueryable<>));
-            return q?.GetGenericArguments()[0] ?? t;
-        }
     }
 
     private static bool IsMarker(MethodCallExpression node, MethodInfo def)

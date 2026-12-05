@@ -36,8 +36,9 @@ public sealed class RowAccessBuilder
     internal Func<IServiceProvider, string?>? Partition { get; private set; }
 
     /// <summary>
-    /// Resolves the subject from the authenticated user's claims: a user from <paramref name="userIdClaim"/> or, if absent,
-    /// a machine client from <paramref name="machineIdClaim"/>.
+    /// Resolves the subject from the authenticated user's claims: a user from <paramref name="userIdClaim"/> or, when it is <c>sub</c> and absent, from <see cref="ClaimTypes.NameIdentifier"/>
+    /// (where JwtBearer maps <c>sub</c> by default); only when the principal has no user id, a machine client from
+    /// <paramref name="machineIdClaim"/>.
     /// </summary>
     /// <param name="userIdClaim">The claim that holds the user id.</param>
     /// <param name="roleClaim">The claim that holds the roles. It may appear several times.</param>
@@ -56,7 +57,10 @@ public sealed class RowAccessBuilder
             }
 
             var roles = user.FindAll(roleClaim).Select(c => c.Value).ToList();
-            if (user.FindFirst(userIdClaim)?.Value is { Length: > 0 } userId)
+            // JwtBearer maps inbound 'sub' to NameIdentifier by default. A custom claim has no such alias.
+            var userId = user.FindFirst(userIdClaim)?.Value is { Length: > 0 } id ? id
+                : userIdClaim == "sub" ? user.FindFirst(ClaimTypes.NameIdentifier)?.Value : null;
+            if (userId is { Length: > 0 })
             {
                 return new AccessSubject(userId, SubjectKind.User, roles);
             }

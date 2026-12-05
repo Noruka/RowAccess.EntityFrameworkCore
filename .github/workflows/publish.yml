@@ -28,6 +28,12 @@ jobs:
         env:
           ROWACCESS_PROVIDER: sqlite
 
+      - name: Test (automatic mode)
+        run: dotnet test RowAccess.EntityFrameworkCore.slnx -c Release --no-build
+        env:
+          ROWACCESS_PROVIDER: sqlite
+          ROWACCESS_AUTOMATIC: "1"
+
       - name: Pack
         run: |
           dotnet pack src/RowAccess.EntityFrameworkCore -c Release -o artifacts -p:Version="$PKG_VERSION"

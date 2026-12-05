@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Query;
 using Microsoft.EntityFrameworkCore.Query.Internal;
 
@@ -49,6 +50,7 @@ public static class AccessDbContextOptionsExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(queryInterceptor);
         ArgumentNullException.ThrowIfNull(saveChangesInterceptor);
+        ((IDbContextOptionsBuilderInfrastructure)builder).AddOrUpdateExtension(new RowAccessOptionsExtension());
 #pragma warning disable EF1001 // IQueryCompiler is an internal EF Core API.
         return builder
             .AddInterceptors(queryInterceptor, saveChangesInterceptor)

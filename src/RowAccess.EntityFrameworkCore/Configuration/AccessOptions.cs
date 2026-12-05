@@ -18,6 +18,10 @@ public sealed class AccessOptions
     private readonly Lock _sync = new();
     private readonly HashSet<IModel> _models = [];
     private Dictionary<Type, EntityAccessConfig> _entities = [];
+
+    // Derived entity types of the applied models mapped to the config of their nearest registered ancestor. Kept apart
+    // from _entities so that names and grants only see explicit registrations.
+    private Dictionary<Type, EntityAccessConfig> _inherited = [];
     private readonly Dictionary<string, ScopeDefinition> _scopes = [];
     private IModel? _lastModel;
     private Func<Type, string> _naming = type => Format(type.Name, EntityNameStyle.LowerCase);
@@ -68,13 +72,18 @@ public sealed class AccessOptions
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentException.ThrowIfNullOrWhiteSpace(subjectProperty);
         ArgumentException.ThrowIfNullOrWhiteSpace(valueProperty);
-        _scopes[name] = new ScopeDefinition
+        lock (_sync)
         {
-            SourceType = typeof(TSource),
-            SubjectProperty = subjectProperty,
-            ValueProperty = valueProperty,
-            ContextProperty = contextProperty,
-        };
+            _scopes[name] = new ScopeDefinition
+            {
+                SourceType = typeof(TSource),
+                SubjectProperty = subjectProperty,
+                ValueProperty = valueProperty,
+                ContextProperty = contextProperty,
+            };
+            InvalidateModels();
+        }
+
         return this;
     }
 
@@ -116,6 +125,8 @@ public sealed class AccessOptions
             {
                 ResolveContext(config);
             }
+
+            InvalidateModels();
         }
 
         return this;
@@ -155,6 +166,8 @@ public sealed class AccessOptions
                 throw new InvalidOperationException(
                     $"The name '{clash.Key}' is used by {string.Join(" and ", clash.Select(c => c.EntityType.FullName))}. Give one of them an explicit name.");
             }
+
+            InvalidateModels();
         }
 
         return this;
@@ -186,6 +199,10 @@ public sealed class AccessOptions
     /// of <see cref="RowAccessAttribute"/>, else the type name formatted with <see cref="EntityNames(EntityNameStyle)"/>
     /// (lowercase by default).
     /// </summary>
+    /// <remarks>
+    /// Entity types derived from <typeparamref name="T"/> in the EF model (TPH, TPT, TPC) use its rules and name;
+    /// registering a derived type is a validation error. Register the root of the hierarchy.
+    /// </remarks>
     /// <typeparam name="T">The entity type.</typeparam>
     /// <param name="configure">Configures the entity.</param>
     /// <returns>This instance.</returns>
@@ -293,6 +310,7 @@ public sealed class AccessOptions
                 Register(config);
             }
 
+            InheritConfigs(model);
             var errors = Validate(model);
             if (errors.Count > 0)
             {
@@ -322,9 +340,57 @@ public sealed class AccessOptions
     /// <returns>The configuration, or <see langword="null"/> if no entity uses that name.</returns>
     public EntityAccessConfig? GetConfigByName(string name) => _entities.Values.FirstOrDefault(c => c.Name == name);
 
-    internal bool IsProtected(Type type) => _entities.ContainsKey(type);
+    internal bool IsProtected(Type type) => _entities.ContainsKey(type) || _inherited.ContainsKey(type);
 
-    internal EntityAccessConfig? GetConfig(Type type) => _entities.GetValueOrDefault(type);
+    /// <summary>Whether rows of <paramref name="type"/> may be protected: the type or one of its derived types is.</summary>
+    internal bool IsProtectedEntity(IEntityType type) => type.GetDerivedTypesInclusive().Any(t => IsProtected(t.ClrType));
+
+    internal EntityAccessConfig? GetConfig(Type type) => _entities.GetValueOrDefault(type) ?? _inherited.GetValueOrDefault(type);
+
+    /// <summary>
+    /// Maps every derived entity type of <paramref name="model"/> that is not registered to the config of its nearest
+    /// registered ancestor, so that <c>Set&lt;Derived&gt;()</c>, its bulk operations and its writes use the ancestor's rules.
+    /// </summary>
+    private void InheritConfigs(IModel model)
+    {
+        var inherited = new Dictionary<Type, EntityAccessConfig>(_inherited);
+        foreach (var entityType in model.GetEntityTypes())
+        {
+            if (entityType.BaseType is null || entityType.IsOwned() || entityType.HasSharedClrType
+                || _entities.ContainsKey(entityType.ClrType))
+            {
+                continue;
+            }
+
+            for (var ancestor = entityType.BaseType; ancestor is not null; ancestor = ancestor.BaseType)
+            {
+                if (_entities.TryGetValue(ancestor.ClrType, out var config))
+                {
+                    inherited[entityType.ClrType] = config;
+                    break;
+                }
+            }
+        }
+
+        // Copy on write: readers never see a dictionary being modified. New protected types (another model) change Generation.
+        if (inherited.Count != _inherited.Count)
+        {
+            Generation = new object();
+        }
+
+        _inherited = inherited;
+    }
+
+    /// <summary>Replaced whenever the configuration changes; caches derived from the configuration are keyed by it.</summary>
+    internal object Generation { get; private set; } = new();
+
+    /// <summary>Forces the next <see cref="ApplyModel"/> to recompute the inherited configs and validate again.</summary>
+    private void InvalidateModels()
+    {
+        _models.Clear();
+        Volatile.Write(ref _lastModel, null);
+        Generation = new object();
+    }
 
     private void Register(EntityAccessConfig config)
     {
@@ -348,6 +414,7 @@ public sealed class AccessOptions
 
             // Copy on write: readers never see a dictionary being modified.
             _entities = new Dictionary<Type, EntityAccessConfig>(_entities) { [config.EntityType] = config };
+            InvalidateModels();
         }
     }
 
@@ -395,9 +462,22 @@ public sealed class AccessOptions
         var errors = new List<string>();
         foreach (var config in _entities.Values)
         {
-            if (model.FindEntityType(config.EntityType) is null)
+            if (model.FindEntityType(config.EntityType) is not { } entityType)
             {
                 continue;
+            }
+
+            var root = entityType.GetRootType().ClrType;
+            if (root != config.EntityType && !_entities.ContainsKey(root))
+            {
+                errors.Add($"{config.EntityType.Name} derives from {root.Name}, which is not protected: reading {root.Name} "
+                           + $"would return its rows unfiltered. Protect {root.Name}; derived types inherit its rules.");
+            }
+            else if (root != config.EntityType)
+            {
+                // Its rows are also read and written through the root set, where only the root's rules apply.
+                errors.Add($"{config.EntityType.Name} derives from protected {root.Name}, so it cannot have rules of its own: "
+                           + $"its rows are also reached through {root.Name}. Remove its registration; it inherits the rules of {root.Name}.");
             }
 
             if (config.ContextProperty is { } contextProperty && config.EntityType.GetProperty(contextProperty) is null)
@@ -428,6 +508,16 @@ public sealed class AccessOptions
                 {
                     errors.Add($"Scope '{name}': {definition.SourceType.Name}.{property} does not exist.");
                 }
+            }
+        }
+
+        foreach (var nav in model.GetEntityTypes().SelectMany(t => t.GetDeclaredNavigations().Concat<INavigationBase>(t.GetDeclaredSkipNavigations())))
+        {
+            if (nav.IsEagerLoaded && IsProtectedEntity(nav.TargetEntityType))
+            {
+                errors.Add($"{nav.DeclaringEntityType.ClrType.Name}.{nav.Name} auto-includes {nav.TargetEntityType.ClrType.Name}, which is protected: "
+                           + $"auto-included rows cannot be filtered. Configure Navigation(x => x.{nav.Name}).AutoInclude(false) and Include it "
+                           + "explicitly where needed, which RowAccess filters.");
             }
         }
 

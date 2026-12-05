@@ -4,6 +4,7 @@ using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Query;
 
 namespace RowAccess.EntityFrameworkCore;
@@ -13,8 +14,9 @@ namespace RowAccess.EntityFrameworkCore;
 /// </summary>
 /// <remarks>
 /// <c>x.Prop</c> takes the current value of the entry; <c>x.Nav.Prop</c> (a reference whose foreign key is on <c>x</c>)
-/// queries the database by that key; subqueries such as scopes run in the database; <c>EF.Parameter(v)</c> becomes
-/// <c>v</c>. Anything else (collections of <c>x</c>, <c>x</c> as a whole) throws <see cref="NotSupportedException"/>.
+/// takes the value of a tracked principal added or modified in the same save, otherwise queries the database by that key
+/// (deeper paths always query); <c>string.Compare</c> compares ordinally; subqueries such as scopes run in the database;
+/// <c>EF.Parameter(v)</c> becomes <c>v</c>. Anything else (collections of <c>x</c>, <c>x</c> as a whole) throws <see cref="NotSupportedException"/>.
 /// Navigations are resolved first, then subqueries, which may depend on them.
 /// </remarks>
 internal static class RowEvaluator
@@ -75,11 +77,12 @@ internal static class RowEvaluator
         }
 
         var replace = new ReplaceSlots(await EvaluateSubqueries(db, subqueries, isAsync, ct).ConfigureAwait(false));
+        var ordinal = new OrdinalCompare();
         var matches = new bool[entries.Count];
         for (var i = 0; i < entries.Count; i++)
         {
             // Evaluated once, so interpreting is much cheaper than compiling to IL.
-            matches[i] = Expression.Lambda<Func<bool>>(replace.Visit(bodies[i])).Compile(preferInterpretation: true)();
+            matches[i] = Expression.Lambda<Func<bool>>(ordinal.Visit(replace.Visit(bodies[i]))).Compile(preferInterpretation: true)();
         }
 
         return matches;
@@ -210,21 +213,22 @@ internal static class RowEvaluator
         return answers ?? new bool[checks.Length];
     }
 
-    /// <summary>Returns <c>k =&gt; k.Key1 == v1 &amp;&amp; ...</c> with the values of the entry.</summary>
-    public static LambdaExpression KeyPredicate(EntityEntry entry, bool original)
+    /// <summary>Returns <c>k =&gt; k.Key1 == v1 &amp;&amp; ...</c> with the given primary key values.</summary>
+    public static LambdaExpression KeyPredicate(IEntityType type, IReadOnlyList<object?> values)
     {
-        var x = Expression.Parameter(entry.Metadata.ClrType, "k");
+        var x = Expression.Parameter(type.ClrType, "k");
+        var properties = type.FindPrimaryKey()!.Properties;
         Expression? body = null;
-        foreach (var p in entry.Metadata.FindPrimaryKey()!.Properties)
+        for (var i = 0; i < properties.Count; i++)
         {
-            var value = original ? entry.OriginalValues[p] : entry.CurrentValues[p];
-            var eq = Expression.Equal(Expression.Property(x, p.PropertyInfo!), Captured(value, p.ClrType));
+            var eq = Expression.Equal(Expression.Property(x, properties[i].PropertyInfo!), Captured(values[i], properties[i].ClrType));
             body = body is null ? eq : Expression.AndAlso(body, eq);
         }
         return Expression.Lambda(body!, x);
     }
 
-    private static Expression Captured(object? value, Type type)
+    /// <summary>A value as a query parameter: <c>box.Value</c>.</summary>
+    public static Expression Captured(object? value, Type type)
     {
         var box = Activator.CreateInstance(typeof(Box<>).MakeGenericType(type), value)!;
         return Expression.Property(Expression.Constant(box), "Value");
@@ -269,6 +273,15 @@ internal static class RowEvaluator
                 return Expression.Constant(DefaultOf(node.Type), node.Type);
             }
 
+            // A principal added or modified in the same SaveChanges is not in the database yet, or not as it will be saved.
+            if (chain.Count == 2
+                && entry.Reference(nav.Name).TargetEntry is { State: EntityState.Added or EntityState.Modified } target
+                && target.Metadata.FindProperty(chain[1].Name) is { } tracked
+                && fk.PrincipalKey.Properties.Select(k => target.CurrentValues[k]).SequenceEqual(fkValues))
+            {
+                return Expression.Constant(target.CurrentValues[tracked], node.Type);
+            }
+
             // Trusted query: Set<Principal>().Where(p => p.Key == fk).Select(p => p.Rest).FirstOrDefault()
             var principal = fk.PrincipalEntityType.ClrType;
             var p = Expression.Parameter(principal, "p");
@@ -302,6 +315,21 @@ internal static class RowEvaluator
                 : node;
 
         private static object? DefaultOf(Type t) => t.IsValueType ? Activator.CreateInstance(t) : null;
+    }
+
+    /// <summary>
+    /// <c>string.Compare(a, b)</c> (string range rules) compares by the current culture in memory, so in memory it becomes
+    /// <c>string.CompareOrdinal(a, b)</c>: independent of the culture, and equal to the database under binary collations only.
+    /// </summary>
+    private sealed class OrdinalCompare : ExpressionVisitor
+    {
+        private static readonly MethodInfo Compare = AccessFilterBuilder.StringCompare;
+        private static readonly MethodInfo CompareOrdinal = typeof(string).GetMethod(nameof(string.CompareOrdinal), [typeof(string), typeof(string)])!;
+
+        protected override Expression VisitMethodCall(MethodCallExpression node)
+            => node.Method == Compare
+                ? Expression.Call(CompareOrdinal, Visit(node.Arguments[0]), Visit(node.Arguments[1]))
+                : base.VisitMethodCall(node);
     }
 
     private sealed class CollectSubqueries : ExpressionVisitor
