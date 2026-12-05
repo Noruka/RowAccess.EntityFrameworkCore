@@ -117,12 +117,19 @@ public class QueryBypassTests
         Assert.Throws<DeniedColumnException>(() => emps.Select(e => new QbBox { Value = (object?)e.Mentees.FirstOrDefault() ?? "none" }).ToList());
         Assert.Throws<DeniedColumnException>(() => emps.Select(e => e.SalaryText).ToList());                             // unmapped member
         Assert.Throws<DeniedColumnException>(() => emps.Select(e => e.Mentor!.SalaryText).ToList());                     // on a navigation
+        Func<QbEmp?, string?> peek = m => m?.Salary;
+        Assert.Throws<DeniedColumnException>(() => emps.Select(e => peek(e.Mentees.FirstOrDefault())).ToList());          // delegate
+        Assert.Throws<DeniedColumnException>(() => emps.Select(e => new { e }).Select(x => peek(x.e)).ToList());
+        Assert.Throws<DeniedColumnException>(() => emps.Select(e => e.Mentees.FirstOrDefault()! + "x").ToList());          // user-defined operator
+        Assert.Throws<DeniedColumnException>(() => emps.Select(e => (string)e.Mentees.FirstOrDefault()!).ToList());       // user-defined conversion
+        Assert.Throws<DeniedColumnException>(() => emps.Select(e => Microsoft.EntityFrameworkCore.QbFake.QbFakeExtensions.Peek(e.Mentees.FirstOrDefault())).ToList());
         Assert.Throws<DeniedColumnException>(() => emps.Where(e => e.Salary.Contains('9')).ToList());
 
         // Translated methods, and client methods that only receive columns, are not uses of the entity.
         Assert.Equal(new[] { "ANA" }, emps.Where(e => e.Name.Contains("an") && string.Compare(e.Name, "b") < 0).Select(e => e.Name.ToUpper()).ToArray());
         Assert.Equal(new[] { 3 }, emps.Where(e => Math.Abs(e.Id) == 1).Select(e => QbClient.Length(e.Name)).ToArray());
         Assert.Equal(new[] { 0 }, emps.Select(e => e.Mentees.Count).ToArray()); // bob's row is filtered out
+        Assert.Single(emps.Select(e => $"{e.Id} {e.Name} {e.OwnerId} {e.DeptId}").ToList()); // string.Format(string, object[])
     }
 
     [Fact]
@@ -292,6 +299,10 @@ public class QbEmp
     public string SalaryText => "salary " + Salary; // not mapped
 
     public string Describe() => $"{Name}: {Salary}";
+
+    public static string operator +(QbEmp e, string s) => e.Salary + s;
+
+    public static explicit operator string(QbEmp e) => e.Salary;
 }
 
 public static class QbClient

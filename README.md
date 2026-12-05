@@ -216,7 +216,7 @@ o.UseMySql(cs, version, my => my.UseParameterizedCollectionMode(ParameterTransla
 
 ## EF Core versions
 
-The library is compiled against EF Core 10.0.0 and runs on any EF Core 10.0.x patch. The automatic filter and the compiled query support derive from two EF Core internal types (`EntityQueryProvider` and `QueryCompiler`, diagnostic `EF1001`). `EfCoreCompatibilityTests` pins down everything the library relies on, so a breaking change in a new EF Core version shows up as a failing test with a clear message instead of a silent change in behavior. The suite has been run on EF Core 10.0.15 and 11.0.0. See [Validating a new EF Core version](https://github.com/Noruka/RowAccess.EntityFrameworkCore/blob/master/CONTRIBUTING.md#validating-a-new-ef-core-version).
+The library is compiled against EF Core 10.0.0 and runs on any EF Core 10.0.x patch. The automatic filter and the compiled query support derive from two EF Core internal types (`EntityQueryProvider` and `QueryCompiler`, diagnostic `EF1001`). `EfCoreCompatibilityTests` pins down everything the library relies on, so a breaking change in a new EF Core version shows up as a failing test with a clear message instead of a silent change in behavior. As of `10.0.0-rc.1`, the suite had been run on EF Core 10.0.15 and 11.0.0; write validation now also uses the internal `IStateManager`, pinned by the compatibility tests. See [Validating a new EF Core version](https://github.com/Noruka/RowAccess.EntityFrameworkCore/blob/master/CONTRIBUTING.md#validating-a-new-ef-core-version).
 
 ## Building from source
 

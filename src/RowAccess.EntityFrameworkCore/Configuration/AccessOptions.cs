@@ -372,13 +372,14 @@ public sealed class AccessOptions
             }
         }
 
-        // Copy on write: readers never see a dictionary being modified. New protected types (another model) change Generation.
-        if (inherited.Count != _inherited.Count)
-        {
-            Generation = new object();
-        }
-
+        // Copy on write: readers never see a dictionary being modified. New protected types (from another model) are published
+        // first, then the models already accepted are validated again and the caches keyed by Generation are dropped.
+        var grown = inherited.Count != _inherited.Count;
         _inherited = inherited;
+        if (grown)
+        {
+            InvalidateModels();
+        }
     }
 
     /// <summary>Replaced whenever the configuration changes; caches derived from the configuration are keyed by it.</summary>

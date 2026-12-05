@@ -148,8 +148,14 @@ public sealed class AccessSaveChangesInterceptor : SaveChangesInterceptor
             // of a navigating rule), so the writes that read it are validated again until nothing else is discarded. SaveChanges
             // cascades again, which would apply a discarded client cascade (ClientCascade, ClientSetNull) anyway.
             var skipped = new List<object>();
+            var validated = new Dictionary<object, EntityState>(ReferenceEqualityComparer.Instance);
             for (var pending = checks; pending.Count > 0;)
             {
+                foreach (var c in pending)
+                {
+                    validated[c.Entry.Entity] = c.Entry.State;
+                }
+
                 var discarded = new List<(object Entity, object?[] Key)>();
                 await ValidateChecksAsync(db, access, pending, logger, denied, discarded, isAsync, ct).ConfigureAwait(false);
                 if (discarded.Count == 0)
@@ -159,16 +165,18 @@ public sealed class AccessSaveChangesInterceptor : SaveChangesInterceptor
 
                 skipped.AddRange(discarded.Select(d => d.Entity));
                 CascadeChanges(db);
-                if (skipped.Select(e => db.Entry(e)).FirstOrDefault(e => e.State is EntityState.Deleted or EntityState.Modified) is { } reapplied)
+                if (skipped.Select(e => db.Entry(e)).FirstOrDefault(e => e.State is not (EntityState.Unchanged or EntityState.Detached)) is { } reapplied)
                 {
                     throw new AccessDeniedException(
                         $"A denied write on {reapplied.Metadata.ClrType.Name} was skipped, but EF Core would apply it again when it cascades " +
                         "on save. Leave out the change that cascades to it.");
                 }
 
+                // The cascade can also change entries that no check read, for example delete the orphans of a detached principal.
                 pending = [.. Checks(db.ChangeTracker.Entries()
                     .Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
-                    .ToList()).Where(c => Reads(c, discarded))];
+                    .ToList()).Where(c => Reads(c, discarded)
+                                          || !validated.TryGetValue(c.Entry.Entity, out var state) || state != c.Entry.State)];
             }
         }
         catch (Exception ex)

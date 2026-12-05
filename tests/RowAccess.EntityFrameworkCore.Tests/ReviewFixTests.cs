@@ -245,6 +245,22 @@ public sealed class ReviewFixTests : IDisposable
     }
 
     [Fact]
+    public void Skip_validates_the_orphans_of_a_skipped_principal()
+    {
+        _options.Entity<RfEmp>("emp", _ => { });
+        _options.OnWriteDenied = _ => WriteDeniedBehavior.Skip;
+        using (var ana = Ana(Grant("visit", "read", AccessRule.All()), Grant("visit", "update", AccessRule.All()))) // no visit delete
+        {
+            var visit = ana.Set<RfVisit>().ApplyAccessFilter().Single(v => v.Id == 1);
+            visit.Emp = new RfEmp { Id = 60, OwnerId = "bob" }; // its create is denied: skipping it orphans the visit
+            _ = Record.Exception(() => ana.SaveChanges());
+        }
+
+        using var db = Bypass();
+        Assert.True(db.Set<RfVisit>().ApplyAccessFilter().Any(v => v.Id == 1));
+    }
+
+    [Fact]
     public void A_captured_query_is_evaluated_once()
     {
         _options.Entity<RfEmp>("emp", _ => { });

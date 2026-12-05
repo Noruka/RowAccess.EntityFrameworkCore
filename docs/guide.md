@@ -55,7 +55,7 @@ Precedence: fluent configuration (inline or in a configuration class) wins over 
 - **Attributes** are found in the EF model the first time a DbContext uses the options, or when `AccessOptions.ApplyModel(model)` is called. Mark only the root of an entity hierarchy: derived types (TPH, TPT, TPC) use its rules and name (registering or marking them is a validation error), and `CanIgnoreAccessFilter` receives the derived type. `[RowAccess(ReadOnly = true)]` disables create, update and delete.
 - **Configuration classes** are applied with `ApplyConfigurationsFromAssembly(assembly)` (any constructor without parameters, public or not) or `ApplyConfiguration(new VacationAccess())`. `AddRowAccess<TDbContext>` scans the assembly of the DbContext.
 - **Context convention.** `BindContextByConvention("CompanyId")` binds every protected entity that has that property. `BindContext(...)` or `[RowAccessContext]` override it, and `.WithoutContext()` opts an entity out.
-- **Validation.** When the options meet an EF model, they check that context properties exist, that every scope used by an entity is registered and that scope sources are part of the model. Errors are reported together. `AddRowAccess<TDbContext>` runs this check at startup.
+- **Validation.** When the options meet an EF model, they check that context properties exist, that every scope used by an entity is registered and that scope sources are part of the model, that no derived entity type is registered on its own and that no navigation auto-includes a protected entity. Errors are reported together. `AddRowAccess<TDbContext>` runs this check at startup; otherwise it runs on the first query or save of each model.
 
 ```csharp
 var access = new AccessOptions()

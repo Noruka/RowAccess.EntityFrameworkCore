@@ -171,7 +171,7 @@ public sealed class AccessQueryInterceptor : IQueryExpressionInterceptor
             return;
         }
 
-        var predicate = (LambdaExpression)(filter.Arguments[1] is UnaryExpression { NodeType: ExpressionType.Quote } q ? q.Operand : filter.Arguments[1]);
+        var predicate = Unquote(filter.Arguments[1])!;
         var x = predicate.Parameters[0];
         var used = new HashSet<string>();
         var entityType = model?.FindEntityType(x.Type);
@@ -410,10 +410,8 @@ public sealed class AccessQueryInterceptor : IQueryExpressionInterceptor
             {
                 MarkRoot(node.Arguments[0]);
             }
-            else if (node.Method.DeclaringType is { } declaring && declaring != typeof(Queryable) && declaring != typeof(Enumerable)
-                     && declaring != typeof(AccessMarkers) && declaring.Namespace?.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal) != true)
+            else if (IsClientMethod(node.Method))
             {
-                // Translatable methods (string, Math...) only receive columns; a client method may receive whole entities.
                 node.Arguments.ToList().ForEach(AddBound);
                 if (node.Object is { } instance)
                 {
@@ -422,6 +420,48 @@ public sealed class AccessQueryInterceptor : IQueryExpressionInterceptor
             }
 
             return base.VisitMethodCall(node);
+        }
+
+        // User-defined operators and conversions run on the client like any other client method.
+        protected override Expression VisitUnary(UnaryExpression node)
+        {
+            if (IsClientMethod(node.Method))
+            {
+                AddBound(node.Operand);
+            }
+
+            return base.VisitUnary(node);
+        }
+
+        protected override Expression VisitBinary(BinaryExpression node)
+        {
+            if (IsClientMethod(node.Method))
+            {
+                AddBound(node.Left);
+                AddBound(node.Right);
+            }
+
+            return base.VisitBinary(node);
+        }
+
+        /// <summary>
+        /// A method that may run on the client with whole entities. Translatable methods (string, Math...) only receive
+        /// columns, so binding their arguments costs nothing.
+        /// </summary>
+        private static bool IsClientMethod(MethodInfo? method)
+            => method?.DeclaringType is { } declaring && declaring != typeof(Queryable) && declaring != typeof(Enumerable)
+               && declaring != typeof(AccessMarkers) && !IsEfCoreAssembly(declaring.Assembly.GetName().Name);
+
+        // EF Core's own assemblies, not namespaces: any library can declare a type in a Microsoft.EntityFrameworkCore namespace.
+        private static bool IsEfCoreAssembly(string? name)
+            => name is "Microsoft.EntityFrameworkCore"
+               || name?.StartsWith("Microsoft.EntityFrameworkCore.", StringComparison.Ordinal) == true;
+
+        // A delegate invoked in the query, for example a captured Func<Order, string>, runs on the client with its arguments.
+        protected override Expression VisitInvocation(InvocationExpression node)
+        {
+            node.Arguments.ToList().ForEach(AddBound);
+            return base.VisitInvocation(node);
         }
 
         protected override MemberAssignment VisitMemberAssignment(MemberAssignment node)
@@ -455,6 +495,9 @@ public sealed class AccessQueryInterceptor : IQueryExpressionInterceptor
                 case BinaryExpression { NodeType: ExpressionType.Coalesce } b:
                     AddBound(b.Left);
                     AddBound(b.Right);
+                    break;
+                case NewArrayExpression array: // params object[], for example string.Format with four or more values
+                    array.Expressions.ToList().ForEach(AddBound);
                     break;
                 case ConstantExpression:
                     break;
