@@ -5,7 +5,7 @@
 [![RowAccess.EntityFrameworkCore downloads](https://img.shields.io/nuget/dt/RowAccess.EntityFrameworkCore?label=downloads)](https://www.nuget.org/packages/RowAccess.EntityFrameworkCore)
 [![RowAccess.EntityFrameworkCore.AspNetCore on NuGet](https://img.shields.io/nuget/vpre/RowAccess.EntityFrameworkCore.AspNetCore?label=RowAccess.EntityFrameworkCore.AspNetCore)](https://www.nuget.org/packages/RowAccess.EntityFrameworkCore.AspNetCore)
 [![RowAccess.EntityFrameworkCore.AspNetCore downloads](https://img.shields.io/nuget/dt/RowAccess.EntityFrameworkCore.AspNetCore?label=downloads)](https://www.nuget.org/packages/RowAccess.EntityFrameworkCore.AspNetCore)
-[![License: MIT](https://img.shields.io/github/license/Noruka/RowAccess.EntityFrameworkCore)](LICENSE)
+[![License: MIT](https://img.shields.io/github/license/Noruka/RowAccess.EntityFrameworkCore)](https://github.com/Noruka/RowAccess.EntityFrameworkCore/blob/master/LICENSE)
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)](https://dotnet.microsoft.com/)
 [![EF Core 10+](https://img.shields.io/badge/EF%20Core-10%2B-512BD4)](https://learn.microsoft.com/ef/core/)
 
@@ -27,7 +27,7 @@ Most applications end up with access checks spread across controllers and reposi
 - **Four actions**: `Read`, `Create`, `Update` and `Delete`, each with its own permission and grants. Reads are filtered in SQL; `SaveChanges`, `ExecuteUpdate` and `ExecuteDelete` are validated. On a denied write you choose to throw or skip the row.
 - **Rule kinds**: `All`, `Values` (a property in a list), `Scope` (relative to the subject, resolved as `EXISTS`) and `Fields` (closed set of operators such as `Eq`, `In`, `Between`, `Gt`).
 - **Integrator-defined context**: bind an entity to any context key you define (company, store, region, project...) with `BindContext`. A grant never crosses contexts, and several active contexts are supported.
-- **Navigations**: the target entity's rules are applied when navigating through `Include`, `ThenInclude`, projections, `Join`, `GroupBy` and auto-includes.
+- **Navigations**: the target entity's rules are applied when navigating through `Include`, `ThenInclude`, projections, `Join` and `GroupBy`. Auto-including a protected entity is a model validation error, since auto-included rows cannot be filtered.
 - **Column denial**: hide columns from projections; when several rules apply, denied columns are merged.
 - **Hierarchies without denormalizing** through named paths (`.Path(name, navigation)`).
 - **Explicit, authorized opt-out** with `IgnoreAccessFilter()`.
@@ -203,7 +203,7 @@ RowAccess only produces LINQ, so it works with any EF Core 10 provider that can 
 | MySQL 8.4 | `Microting.EntityFrameworkCore.MySql` | Yes | 65/65 requests |
 | MariaDB 11.4 | `Microting.EntityFrameworkCore.MySql` | Yes | 65/65 requests |
 
-- **Test suite**: the xUnit suite of this repository (164 tests), passed in both the automatic and the explicit mode (see [Running the tests](#running-the-tests)).
+- **Test suite**: the xUnit suite of this repository (164 tests at `10.0.0-rc.1`), passed in both the automatic and the explicit mode; the regression tests added after rc.1 have run on SQLite only so far (see [Running the tests](#running-the-tests)).
 - **End-to-end sample**: with `10.0.0-preview.3`, a standalone ASP.NET Core Minimal API that consumes the NuGet package and exercises reads, writes, contexts, tenants with a partitioned grant cache, navigations, `Find`, `FromSql`, compiled queries, captured lambdas, query-syntax joins and invalid context headers through 65 HTTP requests with expected results. Every provider returned the same results as SQLite.
 
 Other providers have not been tested. A provider is likely to work if it translates `EXISTS` subqueries and `Contains` over a parameterized collection.
@@ -216,7 +216,7 @@ o.UseMySql(cs, version, my => my.UseParameterizedCollectionMode(ParameterTransla
 
 ## EF Core versions
 
-The library is compiled against EF Core 10.0.0 and runs on any EF Core 10.0.x patch. The automatic filter and the compiled query support derive from two EF Core internal types (`EntityQueryProvider` and `QueryCompiler`, diagnostic `EF1001`). `EfCoreCompatibilityTests` pins down everything the library relies on, so a breaking change in a new EF Core version shows up as a failing test with a clear message instead of a silent change in behavior. The suite has been run on EF Core 10.0.15 and 11.0.0. See [Validating a new EF Core version](https://github.com/Noruka/RowAccess.EntityFrameworkCore/blob/master/CONTRIBUTING.md#validating-a-new-ef-core-version).
+The library is compiled against EF Core 10.0.0 and runs on any EF Core 10.0.x patch. The automatic filter and the compiled query support derive from two EF Core internal types (`EntityQueryProvider` and `QueryCompiler`, diagnostic `EF1001`). `EfCoreCompatibilityTests` pins down everything the library relies on, so a breaking change in a new EF Core version shows up as a failing test with a clear message instead of a silent change in behavior. As of `10.0.0-rc.1`, the suite had been run on EF Core 10.0.15 and 11.0.0; write validation now also uses the internal `IStateManager`, pinned by the compatibility tests. See [Validating a new EF Core version](https://github.com/Noruka/RowAccess.EntityFrameworkCore/blob/master/CONTRIBUTING.md#validating-a-new-ef-core-version).
 
 ## Building from source
 
@@ -258,7 +258,7 @@ ROWACCESS_PROVIDER=sqlserver dotnet test RowAccess.EntityFrameworkCore.slnx
 
 On Windows PowerShell, set the variable with `$env:ROWACCESS_PROVIDER = "postgres"` before `dotnet test`.
 
-To run the tests against another EF Core version, pass `-p:EfCoreVersion=...` (for example `-p:EfCoreVersion=11.0.0`). See [Validating a new EF Core version](CONTRIBUTING.md#validating-a-new-ef-core-version).
+To run the tests against another EF Core version, pass `-p:EfCoreVersion=...` (for example `-p:EfCoreVersion=11.0.0`). See [Validating a new EF Core version](https://github.com/Noruka/RowAccess.EntityFrameworkCore/blob/master/CONTRIBUTING.md#validating-a-new-ef-core-version).
 
 ### Benchmarks
 
@@ -266,7 +266,7 @@ To run the tests against another EF Core version, pass `-p:EfCoreVersion=...` (f
 dotnet run -c Release --project benchmarks/RowAccess.EntityFrameworkCore.Benchmarks -- --filter '*'
 ```
 
-The suite runs on SQLite, SQL Server and PostgreSQL. See [Performance](docs/performance.md) for the results and how to start the databases.
+The suite runs on SQLite, SQL Server and PostgreSQL. See [Performance](https://github.com/Noruka/RowAccess.EntityFrameworkCore/blob/master/docs/performance.md) for the results and how to start the databases.
 
 ### Packing locally
 

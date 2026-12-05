@@ -21,7 +21,7 @@ internal static partial class RowAccessLog
 
     [LoggerMessage(EventId = RowAccessEventIds.QueryRejected, EventName = nameof(RowAccessEventIds.QueryRejected), Level = LogLevel.Warning,
         Message = "Query rejected by RowAccess ({ErrorType}).")]
-    public static partial void QueryRejected(ILogger logger, string errorType, Exception exception);
+    public static partial void QueryRejected(ILogger logger, string errorType);
 
     [LoggerMessage(EventId = RowAccessEventIds.WritesValidated, EventName = nameof(RowAccessEventIds.WritesValidated), Level = LogLevel.Debug,
         Message = "Validated {EntryCount} write(s) in {ElapsedMilliseconds:0.###} ms: {DeniedCount} denied.")]

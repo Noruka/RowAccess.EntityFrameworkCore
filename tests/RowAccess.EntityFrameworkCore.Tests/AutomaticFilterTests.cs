@@ -82,22 +82,29 @@ public class AutomaticFilterTests
     public void Subjects_with_the_same_rule_shape_reuse_the_compiled_query_with_their_own_values()
     {
         using var env = new TestEnv(automatic: true);
-        // The shape also includes the rules of reachable entities (Employee): Carl gets Bea's Employee rule.
+        // The shape also includes the rules of the entities the query navigates to (Employee): Carl gets Bea's Employee rule.
         env.AddGrants(AccessGrant.Create("u:carl", "1", "employees.read", nameof(Employee), AccessRule.ForScope("department", "Salary")));
         using var bea = env.As("bea", "1");
         using var carl = env.As("carl", "1");
         using var ana = env.As("ana", "1");
+        static string Names(TestDb db) => string.Join(",", db.Vacations.OrderBy(v => v.Id).Select(v => v.Employee.Name));
 
-        Assert.Equal(new[] { 1, 2, 3 }, Ids(bea));
+        Assert.Equal("Ana,Ana,Bea", Names(bea));
         var compiled = env.CompileCount;
-        Assert.Equal(new[] { 4 }, Ids(carl));
-        Assert.Equal(new[] { 1, 2, 3 }, Ids(bea));
+        Assert.Equal("Carl", Names(carl));
+        Assert.Equal("Ana,Ana,Bea", Names(bea));
         Assert.Equal(compiled, env.CompileCount); // same shape: one compiled query, each with its own values
 
-        Assert.Equal(new[] { 1, 2, 3 }, Ids(ana)); // Ana's Employee rule (own) has another shape
+        Assert.Equal("Ana,Ana,", Names(ana)); // Ana's Employee rule (own) has another shape
         Assert.Equal(compiled + 1, env.CompileCount);
-        Assert.Equal(new[] { 4 }, Ids(carl));
+        Assert.Equal("Carl", Names(carl));
         Assert.Equal(compiled + 1, env.CompileCount);
+
+        // Without the navigation, Ana's Employee rule is not part of the shape.
+        Assert.Equal(new[] { 1, 2, 3 }, Ids(bea));
+        compiled = env.CompileCount;
+        Assert.Equal(new[] { 1, 2, 3 }, Ids(ana));
+        Assert.Equal(compiled, env.CompileCount);
     }
 
     [Fact]

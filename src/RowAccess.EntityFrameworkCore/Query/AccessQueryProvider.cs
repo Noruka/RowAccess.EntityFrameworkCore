@@ -71,7 +71,9 @@ internal sealed class AccessQueryProvider : EntityQueryProvider
         ArgumentNullException.ThrowIfNull(expression);
         var db = _currentContext.Context;
         var (access, options) = AccessResolution.Resolve(db);
-        return new AutoFilter(this, db, access, options, WriteSource(expression)).Visit(expression);
+        var captured = new Dictionary<Expression, IQueryable>();
+        var referenced = ProtectedTypeFinder.Find(expression, options, captured);
+        return new AutoFilter(this, db, access, options, WriteSource(expression), referenced, captured).Visit(expression);
     }
 
     /// <summary>
@@ -129,16 +131,19 @@ internal sealed class AccessQueryProvider : EntityQueryProvider
 
     private static bool IsMarker(MethodCallExpression node) => node.Method.DeclaringType == typeof(AccessMarkers);
 
-    private static Expression ApplyTyped<T>(IAsyncQueryProvider provider, Expression root, DbContext db, IAccessContext access, AccessOptions options, AccessAction action)
+    private static Expression ApplyTyped<T>(
+        IAsyncQueryProvider provider, Expression root, DbContext db, IAccessContext access, AccessOptions options, AccessAction action, IReadOnlySet<Type> referenced)
         where T : class
-        => AccessFilterBuilder.Apply(provider.CreateQuery<T>(root), db, access, options, action).Expression;
+        => AccessFilterBuilder.Apply(provider.CreateQuery<T>(root), db, access, options, action, referenced: referenced).Expression;
 
     private sealed class AutoFilter(
         AccessQueryProvider provider,
         DbContext db,
         IAccessContext access,
         AccessOptions options,
-        (Expression Root, AccessAction Action)? writeSource) : ExpressionVisitor
+        (Expression Root, AccessAction Action)? writeSource,
+        IReadOnlySet<Type> referenced,
+        Dictionary<Expression, IQueryable> captured) : ExpressionVisitor
     {
         protected override Expression VisitMethodCall(MethodCallExpression node)
         {
@@ -153,7 +158,7 @@ internal sealed class AccessQueryProvider : EntityQueryProvider
             if (node.Method.IsGenericMethod && node.Method.GetGenericMethodDefinition() == SetMethod
                 && TryEvaluate(node.Object, out var target) && target is DbContext context)
             {
-                return VisitCaptured((IQueryable)SetMethod.MakeGenericMethod(node.Method.GetGenericArguments()[0]).Invoke(context, null)!, node);
+                return VisitCaptured((IQueryable)SetMethod.MakeGenericMethod(node.Method.GetGenericArguments()[0]).Invoke(context, null)!);
             }
 
             return base.VisitMethodCall(node);
@@ -164,7 +169,7 @@ internal sealed class AccessQueryProvider : EntityQueryProvider
             if (node is QueryRootExpression root && options.IsProtected(root.ElementType))
             {
                 var action = writeSource is { } w && ReferenceEquals(w.Root, node) ? w.Action : AccessAction.Read;
-                return (Expression)ApplyMethod.MakeGenericMethod(root.ElementType).Invoke(null, [provider, node, db, access, options, action])!;
+                return (Expression)ApplyMethod.MakeGenericMethod(root.ElementType).Invoke(null, [provider, node, db, access, options, action, referenced])!;
             }
 
             return base.VisitExtension(node);
@@ -174,21 +179,21 @@ internal sealed class AccessQueryProvider : EntityQueryProvider
         // later; it is inlined here so that its protected roots are filtered too.
         protected override Expression VisitMember(MemberExpression node)
         {
-            if (typeof(IQueryable).IsAssignableFrom(node.Type) && TryEvaluate(node, out var value) && value is IQueryable query)
+            // Usually already evaluated while finding the referenced types: evaluating it again would run its getter twice.
+            if (captured.TryGetValue(node, out var query)
+                || (typeof(IQueryable).IsAssignableFrom(node.Type) && TryEvaluate(node, out var value) && (query = value as IQueryable) is not null))
             {
-                return VisitCaptured(query, node);
+                return VisitCaptured(query);
             }
 
             return base.VisitMember(node);
         }
 
-        private Expression VisitCaptured(IQueryable query, Expression original)
-        {
-            var inner = query.Provider is AccessQueryProvider other && !ReferenceEquals(other, provider)
+        // Inlined even when unchanged: leaving the original node would make EF Core evaluate it (and run its getter) again.
+        private Expression VisitCaptured(IQueryable query)
+            => query.Provider is AccessQueryProvider other && !ReferenceEquals(other, provider)
                 ? other.Prepare(query.Expression)
                 : Visit(query.Expression);
-            return ReferenceEquals(inner, query.Expression) ? original : inner;
-        }
     }
 }
 #pragma warning restore EF1001

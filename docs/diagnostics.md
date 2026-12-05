@@ -34,7 +34,7 @@ Messages use source-generated `LoggerMessage` methods, so a disabled level costs
 |---:|---|---|---|
 | 1001 | `FilterBuilt` | Debug | The access filter of a query root was built: entity, action, decision and number of denied columns. |
 | 1002 | `NavigationFilterBuilt` | Debug | The same for an entity reached through a navigation, with the entity it was reached from. |
-| 1003 | `QueryRejected` | Warning | A query threw an `AccessControlException`: unguarded query, denied column, `IgnoreAccessFilter()` not allowed, missing identity with `Throw`, and so on. The exception is attached. |
+| 1003 | `QueryRejected` | Warning | A query threw an `AccessControlException`: unguarded query, denied column, `IgnoreAccessFilter()` not allowed, missing identity with `Throw`, and so on. Only the exception type is logged, not the exception: its message can contain client-controlled values. |
 | 2001 | `WritesValidated` | Debug | `SaveChanges` validated its protected entries: count, time and how many were denied. |
 | 2002 | `WriteDenied` | Warning | A write was denied, with the action, entity, reason and the configured `WriteDeniedBehavior`. |
 | 3001 | `GrantsLoaded` | Debug | The ASP.NET Core middleware loaded the grants of the request: count, contexts and time. |

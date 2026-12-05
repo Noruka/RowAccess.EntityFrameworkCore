@@ -52,10 +52,10 @@ Protection is opt-in: only the entities you declare are filtered. There are thre
 
 Precedence: fluent configuration (inline or in a configuration class) wins over attributes, and attributes win over conventions.
 
-- **Attributes** are found in the EF model the first time a DbContext uses the options, or when `AccessOptions.ApplyModel(model)` is called. `[RowAccess]` is not inherited: mark each type of a hierarchy. `[RowAccess(ReadOnly = true)]` disables create, update and delete.
+- **Attributes** are found in the EF model the first time a DbContext uses the options, or when `AccessOptions.ApplyModel(model)` is called. Mark only the root of an entity hierarchy: derived types (TPH, TPT, TPC) use its rules and name (registering or marking them is a validation error), and `CanIgnoreAccessFilter` receives the derived type. `[RowAccess(ReadOnly = true)]` disables create, update and delete.
 - **Configuration classes** are applied with `ApplyConfigurationsFromAssembly(assembly)` (any constructor without parameters, public or not) or `ApplyConfiguration(new VacationAccess())`. `AddRowAccess<TDbContext>` scans the assembly of the DbContext.
 - **Context convention.** `BindContextByConvention("CompanyId")` binds every protected entity that has that property. `BindContext(...)` or `[RowAccessContext]` override it, and `.WithoutContext()` opts an entity out.
-- **Validation.** When the options meet an EF model, they check that context properties exist, that every scope used by an entity is registered and that scope sources are part of the model. Errors are reported together. `AddRowAccess<TDbContext>` runs this check at startup.
+- **Validation.** When the options meet an EF model, they check that context properties exist, that every scope used by an entity is registered and that scope sources are part of the model, that no derived entity type is registered on its own and that no navigation auto-includes a protected entity. Errors are reported together. `AddRowAccess<TDbContext>` runs this check at startup; otherwise it runs on the first query or save of each model.
 
 ```csharp
 var access = new AccessOptions()
@@ -162,7 +162,7 @@ access.OnWriteDenied = _ => WriteDeniedBehavior.Throw;   // default
         : WriteDeniedBehavior.Throw))
 ```
 
-`WriteDeniedContext` exposes the `EntityEntry`, the action, the reason and the access context. With `Skip`, an added row is detached and modified or deleted rows go back to `Unchanged`.
+`WriteDeniedContext` exposes the `EntityEntry`, the action, the reason and the access context. With `Skip`, an added row is detached and modified or deleted rows go back to `Unchanged`. A write that another check relied on (the owner of an owned entity, or a principal a navigating rule read) is validated again after a skip, so it cannot stand on a skipped change. A skipped delete or update that EF Core would apply again when saving, through a client-side cascade (`ClientCascade`, `ClientSetNull`) from a principal deleted in the same save, throws `AccessDeniedException`.
 
 ### Bulk operations
 
@@ -178,7 +178,7 @@ await db.Vacations
     .ExecuteUpdateAsync(s => s.SetProperty(v => v.IsPublic, true));
 ```
 
-Using the read filter for a bulk operation, or reading rows with a write filter, throws `AccessDeniedException`. Because bulk updates are not checked row by row, `ExecuteUpdate` cannot set columns that the Update rule depends on; use `SaveChanges` for that.
+Only row-preserving operators (`Where`, `OfType`, `OrderBy`/`ThenBy` (and `Descending`), `Skip`, `Take`, `TagWith`/`TagWithCallSite`, `AsNoTracking`/`AsTracking`, `IgnoreQueryFilters`, `IgnoreAutoIncludes`) may sit between the filter and the bulk operation of a protected entity; `SelectMany`, `Join` and other operators throw `AccessDeniedException`. Using the read filter for a bulk operation, or reading rows with a write filter, throws `AccessDeniedException`. Because bulk updates are not checked row by row, `ExecuteUpdate` cannot set columns that the Update rule depends on; use `SaveChanges` for that.
 
 Concurrency between the check and the write (the row changes in between) is an application concern: use concurrency tokens or transactions as for any other write.
 
@@ -201,10 +201,15 @@ var rows = await db.Vacations.ApplyAccessFilter()
 
 Cases that would expose data without a filter fail closed:
 
-- Projecting a whole protected entity through a reference (`new { v.Employee }`) or a reference `Include` throws `DeniedColumnException`; project the columns you need.
+- Projecting a whole protected entity through a reference (`new { v.Employee }`) or a reference `Include` throws `DeniedColumnException`, and so does a collection `Include` whose target has denied columns; project the columns you need.
 - A protected collection projected without `Select` throws `NotSupportedException`.
 - Navigating to a protected entity from an unprotected root throws `UnguardedQueryException`.
-- `AutoInclude` of a protected navigation throws unless you use `IgnoreAutoIncludes()` or an explicit `Include`.
+- `AutoInclude` of a navigation to a protected entity is a model validation error (`InvalidOperationException` on first use): auto-included rows cannot be filtered. Configure `Navigation(x => x.Nav).AutoInclude(false)` and use an explicit `Include` (collections are filtered) or project the columns.
+- `Include("Path")` and `EF.Property<T>(x, "Navigation")` that reach a protected entity throw; use the lambda `Include` (collections are filtered) or project the columns.
+- Derived types (TPH, TPT, TPC) use the rules of the root of their hierarchy; protect the root, not the derived types.
+- Owned entities are written under the owner's update rule, checked on the owner's stored row. A change to an owned value that the owner's rule reads (for example `Address.Country`) is denied: the new owner row cannot be evaluated before saving. Rules that read owned values cannot evaluate an owner that is being created or updated either (`NotSupportedException`), so keep such rules on owner columns.
+- Cascades that EF Core applies to tracked entities (also with `CascadeDeleteTiming` or `DeleteOrphansTiming` set to `OnSaveChanges`) are validated like explicit deletes.
+- Deleting a row whose foreign keys cascade (`Cascade` or `SetNull`) in the database to protected rows is denied unless the subject may delete (or update, for `SetNull`) every affected row. `ExecuteDelete` on such a row always throws, also for bypass subjects: the check is part of query compilation.
 - Lazy loading is not supported.
 
 ## Denied columns
@@ -217,7 +222,7 @@ AccessRule.ForScope("department", nameof(Vacation.Reason))
 
 - In projections, a denied column is not selected and comes back as `default`.
 - In `Where`, `OrderBy`, join or grouping keys, or `EF.Property`, it throws `DeniedColumnException`. A condition is never dropped silently.
-- Materializing the whole entity while a column is denied throws and asks for a `Select`.
+- Materializing the whole entity while a column is denied throws and asks for a `Select`. So does handing it to client code: as an argument or instance of a method EF Core evaluates on the client (`Map(c.Orders)`, `c.Orders.First().Describe()`), through a conditional or `??` in a DTO member, or by reading an unmapped property (`e.SalaryText`). A value typed as `object` is checked against every guarded entity.
 - If any active rule hides a column, it is hidden for the whole query (union of denied columns).
 
 Column rules are kept intentionally simple: row filtering is the main feature, and per-row column visibility is not planned for now.
@@ -328,10 +333,10 @@ For logs, metrics and traces through `ILogger`, `Meter` and `ActivitySource` (Op
 
 ## Managing grants
 
-`IAccessGrantAdmin` changes grants. `EfAccessGrantAdmin` works on the `AccessGrant` table of your `DbContext`; map it like any other entity:
+`IAccessGrantAdmin` changes grants. `EfAccessGrantAdmin` works on the `AccessGrant` table of your `DbContext`; map it, with its index on the subject key, with:
 
 ```csharp
-modelBuilder.Entity<AccessGrant>().ToTable("AccessGrants");
+modelBuilder.ApplyRowAccess();   // table "AccessGrants"; ApplyRowAccess("MyTable") to rename it
 ```
 
 ```csharp

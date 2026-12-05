@@ -6,6 +6,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Security
+
+- **Breaking:** derived entity types (TPH, TPT, TPC) inherit the rules of the root of their hierarchy: `Set<Derived>()`, `OfType<Derived>()`, `ExecuteUpdate`/`ExecuteDelete` on a derived set and writes of derived entities are filtered and validated. Registering or marking a derived type is now a validation error (its rows are also reached through the root set, where only the root rules apply): protect the root.
+- Writes to owned entities (`OwnsOne`, `OwnsMany`) are validated against the stored row of their owner with the owner's update rule; a change to an owned value that the owner's rule reads is denied.
+- Deleting a principal (protected or not) is denied when the database would cascade (`Cascade`) or set null (`SetNull`) on protected dependents the subject may not delete or update. `ExecuteDelete` on such a principal throws.
+- `Include("Path")` (string overload) and `EF.Property` navigations that reach protected entities throw instead of loading unfiltered rows.
+- **Breaking:** `AutoInclude` of a navigation (or skip navigation) to a protected entity is a model validation error: auto-included rows cannot be filtered. Configure `Navigation(x => x.Nav).AutoInclude(false)` and `Include` it explicitly where needed. `IgnoreAutoIncludes()`, the rc.1 workaround, no longer helps: the model itself is rejected.
+- Entities with denied columns handed to client code throw `DeniedColumnException`: invoked delegates, user-defined operators and conversions, arguments and instances of client-evaluated methods (`Select(c => Map(c.Orders))`, `c.Orders.First().Describe()`), both branches of a conditional or `??` bound into a DTO, and unmapped properties (`e.SalaryText`), which EF Core evaluates by loading the whole entity.
+- With `WriteDeniedBehavior.Skip`, a skipped write that EF Core would apply again through a client-side cascade (`ClientCascade`, `ClientSetNull`) when saving throws `AccessDeniedException` instead of being saved.
+- A lambda `Include` of a collection whose target has denied columns throws `DeniedColumnException`; the included entities were loaded with those columns.
+- `ExecuteUpdate`/`ExecuteDelete` of a protected entity accept only row-preserving operators (`Where`, `OfType`, ordering, `Skip`, `Take`, tags, tracking and filter switches) after the access filter: `SelectMany` or `Join` could reach the rows of another table.
+- Cascades and orphan deletions that EF Core applies to tracked entities are validated also when `CascadeDeleteTiming` or `DeleteOrphansTiming` is `OnSaveChanges` (`CascadeTiming.Never` is left to EF Core).
+- With `WriteDeniedBehavior.Skip`, writes that relied on a skipped change (the owner of an owned entity, a principal read by a navigating rule) are validated again.
+- `ExecuteUpdate`: setters written with `EF.Property` are checked like member setters, setters that cannot be parsed are rejected, and read-denied columns can be neither read (predicates, values) nor written.
+- Inside projections, denied columns used in the lambdas of query operators (predicates, orderings, keys, aggregate selectors) throw instead of being silently replaced by `default`. A denied column read by an operator without a lambda (for example `Select(o => o.Lines.Select(l => l.Secret).Max())`) is still replaced by `default`, so it never reaches the SQL.
+- Rule JSON: `kind` is required and unknown members are rejected, so a missing kind or a typo (for example `deniedColums`) no longer widens a rule.
+- `SubjectFromClaims` also reads `ClaimTypes.NameIdentifier` (where JWT bearer maps `sub` by default) when the user claim is `sub`, and only falls back to the machine claim when the principal has no user identifier.
+- Pooled contexts that implement `IPoolableAccessDbContext` have their access context cleared automatically when returned to the pool.
+- Context keys and exception messages are no longer written to logs by `QueryRejected`.
+
+### Changed
+
+- EF Core dependency constrained to `[10.0.0, 11.0.0)`: the library derives from internal EF Core types and EF Core 11 requires a new major version.
+- Write validation evaluates string range comparisons ordinally (independent of the current culture; equal to the database under binary collations), and navigating rules read a principal added or modified in the same `SaveChanges` from the change tracker.
+- Automatic mode builds navigation filters only for the protected types a query references, and caches the reachable-type analysis per model; `rowaccess.filter.decisions` and access-filter events no longer count unused navigations.
+- Meter and ActivitySource versions no longer include the source revision suffix.
+- Query results and DTO members typed as `object`, an interface, a base class or a non-generic collection are checked against every entity type they could hold: they throw when the query reads an entity with denied columns. Project concrete types instead.
+- With `CompiledQueries = Throw`, rejected compiled queries are reported to logs and metrics.
+
 ## [10.0.0-rc.1] - 2026-11-30
 
 Release candidate. The public API is frozen until 10.0.0: only fixes are expected before the stable release.

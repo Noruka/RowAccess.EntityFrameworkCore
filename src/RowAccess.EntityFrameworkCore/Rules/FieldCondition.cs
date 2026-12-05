@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace RowAccess.EntityFrameworkCore;
 
@@ -11,9 +12,11 @@ namespace RowAccess.EntityFrameworkCore;
 public sealed class FieldCondition
 {
     /// <summary>Gets or sets the entity property or named path (see <see cref="EntityAccessBuilder{T}.Path{TValue}"/>).</summary>
+    [JsonRequired]
     public string Property { get; set; } = "";
 
-    /// <summary>Gets or sets the operator.</summary>
+    /// <summary>Gets or sets the operator. It is required in JSON.</summary>
+    [JsonRequired]
     public FieldOperator Op { get; set; }
 
     /// <summary>Gets or sets the operand values, as JSON. The number of values depends on <see cref="Op"/>.</summary>

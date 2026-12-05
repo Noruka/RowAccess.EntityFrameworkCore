@@ -1,8 +1,11 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.Extensions.Logging;
 
 namespace RowAccess.EntityFrameworkCore;
@@ -20,16 +23,23 @@ internal static class AccessFilterBuilder
 
     private static readonly MethodInfo EfParameter = typeof(EF).GetMethod(nameof(EF.Parameter))!;
 
-    private static readonly MethodInfo StringCompare =
+    internal static readonly MethodInfo StringCompare =
         typeof(string).GetMethod(nameof(string.Compare), [typeof(string), typeof(string)])!;
 
+    // Keyed by AccessOptions.Generation, which changes on every registration, so entries never outlive the configuration
+    // they were computed from.
+    private static readonly ConditionalWeakTable<IModel, ConditionalWeakTable<object, ConcurrentDictionary<Type, IReadOnlyList<Type>>>> Reachable = new();
+
+    // referenced: the protected entity types the query mentions (automatic mode); navigation filters are only built for
+    // these. Null builds them for every reachable entity, because an explicit filter is composed later.
     public static IQueryable<T> Apply<T>(
         IQueryable<T> query,
         DbContext db,
         IAccessContext access,
         AccessOptions options,
         AccessAction action = AccessAction.Read,
-        bool ignore = false)
+        bool ignore = false,
+        IReadOnlySet<Type>? referenced = null)
         where T : class
     {
         var logger = RowAccessLog.For(db);
@@ -37,7 +47,7 @@ internal static class AccessFilterBuilder
         using var activity = RowAccessTelemetry.Source.StartActivity("rowaccess.filter");
         try
         {
-            var (filtered, entity, decision) = ApplyCore(query, db, access, options, action, ignore, logger);
+            var (filtered, entity, decision) = ApplyCore(query, db, access, options, action, ignore, referenced, logger);
             if (activity is { IsAllDataRequested: true })
             {
                 activity.SetTag(RowAccessTelemetry.EntityTag, entity);
@@ -71,6 +81,7 @@ internal static class AccessFilterBuilder
         AccessOptions options,
         AccessAction action,
         bool ignore,
+        IReadOnlySet<Type>? referenced,
         ILogger logger)
         where T : class
     {
@@ -103,6 +114,12 @@ internal static class AccessFilterBuilder
         var navItems = new List<Expression> { Expression.Convert(x, typeof(object)) };
         foreach (var target in ReachableProtected(db, typeof(T), options))
         {
+            // A target the query never mentions needs no filter; if it is navigated anyway, the interceptor throws.
+            if (referenced is not null && !referenced.Contains(target))
+            {
+                continue;
+            }
+
             var n = Expression.Parameter(target, "n");
 
             // When ignoring, each navigation target needs its own permission to be ignored.
@@ -121,6 +138,12 @@ internal static class AccessFilterBuilder
         var navLambda = Expression.Lambda<Func<T, object?>>(Expression.NewArrayInit(typeof(object), navItems), x);
 
         var (body, decision, denied) = Build(typeof(T), x, db, access, options, navigatedFrom: null, action, logger);
+        if (action != AccessAction.Read)
+        {
+            // Writes must not reveal what the subject cannot read, through a predicate (affected row count) or a setter.
+            denied = [.. denied.Union(ReadDenied(config, access)).Order(StringComparer.Ordinal)];
+        }
+
         var source = body is null
             ? query.Expression
             : Expression.Call(
@@ -141,6 +164,10 @@ internal static class AccessFilterBuilder
     /// collections and skip navigations), also traversing unprotected entities. Cycles are visited once.
     /// </summary>
     internal static IReadOnlyList<Type> ReachableProtected(DbContext db, Type root, AccessOptions options)
+        => Reachable.GetOrCreateValue(db.Model).GetOrCreateValue(options.Generation)
+            .GetOrAdd(root, static (r, state) => FindReachableProtected(state.Model, r, state.Options), (db.Model, Options: options));
+
+    private static List<Type> FindReachableProtected(IModel model, Type root, AccessOptions options)
     {
         var result = new List<Type>();
         var seen = new HashSet<Type> { root };
@@ -148,7 +175,7 @@ internal static class AccessFilterBuilder
         var selfReference = false;
         while (pending.Count > 0)
         {
-            var entityType = db.Model.FindEntityType(pending.Dequeue());
+            var entityType = model.FindEntityType(pending.Dequeue());
             if (entityType is null)
             {
                 continue;
@@ -339,23 +366,10 @@ internal static class AccessFilterBuilder
             }
         }
 
-        IReadOnlyList<string?> groups = access.ContextKeys.Count == 0 ? [null] : access.ContextKeys.Cast<string?>().ToList();
         var parts = new List<Expression?>();
         var deniedSets = new List<HashSet<string>>();
-
-        // The index only narrows the candidates; every grant is still checked below.
-        var candidates = access is AccessContext indexed ? indexed.GrantsFor(config.Name, permission) : access.Grants;
-        foreach (var key in groups)
+        foreach (var (key, rules) in RuleGroups(config, permission, access))
         {
-            var rules = candidates
-                .Where(g => g.Entity == config.Name && g.Permission == permission && (g.ContextKey is null || g.ContextKey == key))
-                .Select(g => g.GetRule())
-                .ToList();
-            if (rules.Count == 0)
-            {
-                continue;
-            }
-
             deniedSets.AddRange(rules.Select(r => r.DeniedColumns.ToHashSet()));
             var rulesBody = rules.Any(r => r.Kind == RuleKind.All)
                 ? null
@@ -380,6 +394,45 @@ internal static class AccessFilterBuilder
             .ToArray();
         var body = parts.Any(p => p is null) ? null : parts.Aggregate((a, b) => Expression.OrElse(a!, b!));
         return (body, AccessDecisions.Rules, denied);
+    }
+
+    /// <summary>
+    /// The rules of each active context that has grants (its own plus the context-free ones), or of the context-free grants
+    /// when no context is active.
+    /// </summary>
+    private static IEnumerable<(string? Key, List<AccessRule> Rules)> RuleGroups(EntityAccessConfig config, string permission, IAccessContext access)
+    {
+        IReadOnlyList<string?> groups = access.ContextKeys.Count == 0 ? [null] : access.ContextKeys.Cast<string?>().ToList();
+
+        // The index only narrows the candidates; every grant is still checked below.
+        var candidates = access is AccessContext indexed ? indexed.GrantsFor(config.Name, permission) : access.Grants;
+        foreach (var key in groups)
+        {
+            var rules = candidates
+                .Where(g => g.Entity == config.Name && g.Permission == permission && (g.ContextKey is null || g.ContextKey == key))
+                .Select(g => g.GetRule())
+                .ToList();
+            if (rules.Count > 0)
+            {
+                yield return (key, rules);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The columns the read filter denies to the subject, from the same grants as <see cref="FromGrants"/> but without
+    /// raising events, logging or recording metrics.
+    /// </summary>
+    private static IEnumerable<string> ReadDenied(EntityAccessConfig config, IAccessContext access)
+    {
+        if (access is IgnoredAccessContext || access.Bypass || access.Subject is null
+            || (config.ContextProperty is not null && access.ContextKeys.Count == 0)
+            || config.PermissionFor(AccessAction.Read) is not { } permission)
+        {
+            return [];
+        }
+
+        return RuleGroups(config, permission, access).SelectMany(g => g.Rules).SelectMany(r => r.DeniedColumns);
     }
 
     private static void Report(ILogger logger, string entity, AccessAction action, string decision, int deniedColumns, Type? navigatedFrom)

@@ -124,56 +124,12 @@ internal sealed class AccessQueryCompiler : QueryCompiler
                 };
 
             default:
-                throw new UnguardedQueryException(
-                    $"The compiled query reads {protectedTypes[0].Name}, which is protected. Compiled queries cannot carry the " +
+                var rejected = new UnguardedQueryException(
+                    $"The compiled query reads {protectedTypes.First().Name}, which is protected. Compiled queries cannot carry the " +
                     "filter of each subject. Set AccessOptions.CompiledQueries to CompiledQueryBehavior.Filter to filter them, " +
                     "or to CompiledQueryBehavior.AllowUnfiltered to run them without access control.");
-        }
-    }
-
-    /// <summary>Finds the protected entity types a query reads, directly, through a captured query or by navigation.</summary>
-    private sealed class ProtectedTypeFinder(AccessOptions options) : ExpressionVisitor
-    {
-        private readonly List<Type> _types = [];
-
-        public static IReadOnlyList<Type> Find(Expression query, AccessOptions options)
-        {
-            var finder = new ProtectedTypeFinder(options);
-            finder.Visit(query);
-            return finder._types;
-        }
-
-        public override Expression? Visit(Expression? node)
-        {
-            if (node is not null)
-            {
-                Add(node.Type);
-                if (node is MemberExpression && typeof(IQueryable).IsAssignableFrom(node.Type)
-                    && AccessQueryProvider.TryEvaluate(node, out var value) && value is IQueryable captured)
-                {
-                    Visit(captured.Expression);
-                }
-            }
-
-            return base.Visit(node);
-        }
-
-        private void Add(Type type)
-        {
-            Add1(type);
-            if (type.IsGenericType && type.GetGenericArguments() is [var element]
-                && typeof(IEnumerable<>).MakeGenericType(element).IsAssignableFrom(type))
-            {
-                Add1(element);
-            }
-        }
-
-        private void Add1(Type type)
-        {
-            if (type.IsClass && options.IsProtected(type) && !_types.Contains(type))
-            {
-                _types.Add(type);
-            }
+                RowAccessTelemetry.QueryRejected(rejected, RowAccessLog.For(_currentContext.Context));
+                throw rejected;
         }
     }
 
