@@ -79,12 +79,12 @@ public class EfCoreCompatibilityTests(ITestOutputHelper output)
                     _ = type.GetMembers(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
                         .Select(m => m switch
                         {
-                            MethodBase method => method.GetParameters().Length,
-                            FieldInfo field => field.FieldType.GetHashCode(),
-                            PropertyInfo property => property.PropertyType.GetHashCode(),
-                            _ => 0,
+                            MethodBase method => method.GetParameters(),
+                            FieldInfo field => field.FieldType,
+                            PropertyInfo property => (object)property.PropertyType,
+                            _ => null,
                         })
-                        .Sum();
+                        .ToArray();
                     RuntimeHelpers.RunClassConstructor(type.TypeHandle);
                 }
                 catch (Exception ex)

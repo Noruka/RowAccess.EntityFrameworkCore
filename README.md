@@ -203,7 +203,7 @@ RowAccess only produces LINQ, so it works with any EF Core 10 provider that can 
 | MySQL 8.4 | `Microting.EntityFrameworkCore.MySql` | Yes | 65/65 requests |
 | MariaDB 11.4 | `Microting.EntityFrameworkCore.MySql` | Yes | 65/65 requests |
 
-- **Test suite**: the xUnit suite of this repository (164 tests at `10.0.0-rc.1`), passed in both the automatic and the explicit mode; the regression tests added after rc.1 have run on SQLite only so far (see [Running the tests](#running-the-tests)).
+- **Test suite**: the xUnit suite of this repository (260 tests at `10.0.0-rc.2`), passed in both the automatic and the explicit mode (see [Running the tests](#running-the-tests)).
 - **End-to-end sample**: with `10.0.0-preview.3`, a standalone ASP.NET Core Minimal API that consumes the NuGet package and exercises reads, writes, contexts, tenants with a partitioned grant cache, navigations, `Find`, `FromSql`, compiled queries, captured lambdas, query-syntax joins and invalid context headers through 65 HTTP requests with expected results. Every provider returned the same results as SQLite.
 
 Other providers have not been tested. A provider is likely to work if it translates `EXISTS` subqueries and `Contains` over a parameterized collection.

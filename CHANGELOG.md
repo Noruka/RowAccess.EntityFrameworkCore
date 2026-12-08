@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [10.0.0-rc.2] - 2026-12-08
+
+Second release candidate. It fixes the access-control bypasses found in the rc.1 security audit. The public API is unchanged, but some fixes change behavior: entries marked **Breaking** may require changes in models or queries that worked with rc.1.
+
 ### Security
 
 - **Breaking:** derived entity types (TPH, TPT, TPC) inherit the rules of the root of their hierarchy: `Set<Derived>()`, `OfType<Derived>()`, `ExecuteUpdate`/`ExecuteDelete` on a derived set and writes of derived entities are filtered and validated. Registering or marking a derived type is now a validation error (its rows are also reached through the root set, where only the root rules apply): protect the root.
@@ -34,6 +38,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Meter and ActivitySource versions no longer include the source revision suffix.
 - Query results and DTO members typed as `object`, an interface, a base class or a non-generic collection are checked against every entity type they could hold: they throw when the query reads an entity with denied columns. Project concrete types instead.
 - With `CompiledQueries = Throw`, rejected compiled queries are reported to logs and metrics.
+- Docs: the whole suite (260 tests, explicit and automatic modes) passes on SQLite, SQL Server 2022, PostgreSQL 17, MySQL 8.4 and MariaDB 11.4.
 
 ## [10.0.0-rc.1] - 2026-11-30
 
@@ -116,7 +121,8 @@ First public preview.
 - DbContext pooling support with `IPoolableAccessDbContext` and `AccessDbContextFactory<TContext>`.
 - `RowAccess.EntityFrameworkCore.AspNetCore`: `AddRowAccess`, `UseRowAccess` middleware, subject and context resolvers, EF Core grant store and `HybridCache` grant caching with tenant partitioning.
 
-[Unreleased]: https://github.com/Noruka/RowAccess.EntityFrameworkCore/compare/v10.0.0-rc.1...HEAD
+[Unreleased]: https://github.com/Noruka/RowAccess.EntityFrameworkCore/compare/v10.0.0-rc.2...HEAD
+[10.0.0-rc.2]: https://github.com/Noruka/RowAccess.EntityFrameworkCore/compare/v10.0.0-rc.1...v10.0.0-rc.2
 [10.0.0-rc.1]: https://github.com/Noruka/RowAccess.EntityFrameworkCore/compare/v10.0.0-preview.3...v10.0.0-rc.1
 [10.0.0-preview.3]: https://github.com/Noruka/RowAccess.EntityFrameworkCore/compare/v10.0.0-preview.2...v10.0.0-preview.3
 [10.0.0-preview.2]: https://github.com/Noruka/RowAccess.EntityFrameworkCore/compare/v10.0.0-preview.1...v10.0.0-preview.2
