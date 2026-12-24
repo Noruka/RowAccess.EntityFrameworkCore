@@ -7,7 +7,7 @@ By participating you agree to follow the [code of conduct](CODE_OF_CONDUCT.md). 
 ## Before you start
 
 - **Bugs**: search the [existing issues](https://github.com/Noruka/RowAccess.EntityFrameworkCore/issues) first. If it is new, open a bug report with a minimal reproduction: entity configuration, grants, the query and the provider.
-- **Features and API changes**: open an issue to discuss the idea before writing code. The library is in preview and the API can still change, but changes need to fit the [design decisions](docs/design-decisions.md).
+- **Features and API changes**: open an issue to discuss the idea before writing code. The public API is frozen until 10.0.0, and changes need to fit the [design decisions](docs/design-decisions.md).
 - **Small fixes** (typos, documentation, obvious bugs) can go straight to a pull request.
 
 ## Development setup
@@ -34,7 +34,7 @@ Read the [architecture](docs/architecture.md) document before changing the filte
 5. Add an entry under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for user-visible changes.
 6. Open a pull request against `master` and fill in the template.
 
-There is no continuous integration for the test suite yet, so please state in the pull request which providers you ran the tests against.
+The `tests` workflow builds every pull request and runs the suite on SQLite in both modes. Maintainers can start it manually (**Actions > tests > Run workflow**) to run it on PostgreSQL, SQL Server, MySQL and MariaDB too, and do so before a release. State in the pull request which other providers you ran the tests against.
 
 ### Guidelines
 
