@@ -9,7 +9,7 @@ namespace RowAccess.EntityFrameworkCore.Tests;
 public class CompiledQueryTests
 {
     // A compiled query is bound to one model, and each TestEnv builds its own: one instance per test.
-    private readonly Func<TestDb, IEnumerable<int>> VacationIds =
+    private readonly Func<TestDb, IEnumerable<int>> _vacationIds =
         EF.CompileQuery((TestDb db) => db.Vacations.OrderBy(v => v.Id).Select(v => v.Id));
 
     private static TestEnv Env(CompiledQueryBehavior behavior)
@@ -22,8 +22,8 @@ public class CompiledQueryTests
         using var ana = env.As("ana", "1");
         using var outsider = env.As("zoe", "1");
         Assert.Equal(CompiledQueryBehavior.Filter, env.Options.CompiledQueries);
-        Assert.Equal(new[] { 1, 2, 3 }, VacationIds(ana).ToArray());
-        Assert.Empty(VacationIds(outsider));
+        Assert.Equal(new[] { 1, 2, 3 }, _vacationIds(ana).ToArray());
+        Assert.Empty(_vacationIds(outsider));
     }
 
     [Fact]
@@ -63,10 +63,10 @@ public class CompiledQueryTests
         using var outsider = env.As("zoe", "1");
 
         // The same compiled query, interleaved: no subject sees the rows of the previous one.
-        Assert.Equal(new[] { 1, 2, 3 }, VacationIds(ana).ToArray());
-        Assert.Equal(new[] { 1, 2, 3, 4 }, VacationIds(hr).ToArray());
-        Assert.Empty(VacationIds(outsider));
-        Assert.Equal(new[] { 1, 2, 3 }, VacationIds(ana).ToArray());
+        Assert.Equal(new[] { 1, 2, 3 }, _vacationIds(ana).ToArray());
+        Assert.Equal(new[] { 1, 2, 3, 4 }, _vacationIds(hr).ToArray());
+        Assert.Empty(_vacationIds(outsider));
+        Assert.Equal(new[] { 1, 2, 3 }, _vacationIds(ana).ToArray());
     }
 
     [Fact]
@@ -127,8 +127,8 @@ public class CompiledQueryTests
         using var ana = env.As("ana", "1");
         using var outsider = env.As("zoe", "1");
 
-        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6 }, VacationIds(ana).ToArray());
-        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6 }, VacationIds(outsider).ToArray());
+        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6 }, _vacationIds(ana).ToArray());
+        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6 }, _vacationIds(outsider).ToArray());
 
         var unfiltered = events.Where(e => e.Decision == AccessDecisions.CompiledUnfiltered).ToList();
         Assert.Equal(2, unfiltered.Count);

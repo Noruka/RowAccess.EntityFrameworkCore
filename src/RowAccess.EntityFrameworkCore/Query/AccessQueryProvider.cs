@@ -158,7 +158,7 @@ internal sealed class AccessQueryProvider : EntityQueryProvider
             if (node.Method.IsGenericMethod && node.Method.GetGenericMethodDefinition() == SetMethod
                 && TryEvaluate(node.Object, out var target) && target is DbContext context)
             {
-                return VisitCaptured((IQueryable)SetMethod.MakeGenericMethod(node.Method.GetGenericArguments()[0]).Invoke(context, null)!);
+                return VisitCaptured((IQueryable)SetMethod.MakeGenericMethod(node.Method.GetGenericArguments()[0]).InvokeDirect(context)!);
             }
 
             return base.VisitMethodCall(node);
@@ -169,7 +169,7 @@ internal sealed class AccessQueryProvider : EntityQueryProvider
             if (node is QueryRootExpression root && options.IsProtected(root.ElementType))
             {
                 var action = writeSource is { } w && ReferenceEquals(w.Root, node) ? w.Action : AccessAction.Read;
-                return (Expression)ApplyMethod.MakeGenericMethod(root.ElementType).Invoke(null, [provider, node, db, access, options, action, referenced])!;
+                return (Expression)ApplyMethod.MakeGenericMethod(root.ElementType).InvokeDirect(null, provider, node, db, access, options, action, referenced)!;
             }
 
             return base.VisitExtension(node);

@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.Extensions.Caching.Hybrid;
 
 namespace RowAccess.EntityFrameworkCore.AspNetCore;
@@ -12,6 +14,12 @@ namespace RowAccess.EntityFrameworkCore.AspNetCore;
 /// </remarks>
 public sealed class CachedAccessGrantStore : IAccessGrantStore
 {
+    /// <summary>
+    /// Longer keys (subjects with many roles) are hashed: <see cref="HybridCache"/> does not cache keys over
+    /// <see cref="HybridCacheOptions.MaximumKeyLength"/>, 1024 characters by default.
+    /// </summary>
+    private const int MaxPlainKeyLength = 512;
+
     private readonly IAccessGrantStore _inner;
     private readonly HybridCache _cache;
     private readonly HybridCacheEntryOptions _entryOptions;
@@ -58,12 +66,17 @@ public sealed class CachedAccessGrantStore : IAccessGrantStore
     {
         ArgumentNullException.ThrowIfNull(subjectKeys);
         ArgumentNullException.ThrowIfNull(contextKeys);
-        var key = Prefix(_partition) + "g:"
+        var key = "g:"
                   + string.Join('|', subjectKeys.Order(StringComparer.Ordinal).Select(Escape))
                   + "#" + string.Join('|', contextKeys.Order(StringComparer.Ordinal).Select(Escape));
+        if (key.Length > MaxPlainKeyLength)
+        {
+            key = "h:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
+        }
+
         var tags = subjectKeys.Select(k => SubjectTag(k, _partition)).Append(AllTag(_partition)).ToArray();
         return await _cache.GetOrCreateAsync(
-                key,
+                Prefix(_partition) + key,
                 async token => (await _inner.LoadAsync(subjectKeys, contextKeys, token).ConfigureAwait(false)).ToList(),
                 _entryOptions,
                 tags,

@@ -117,11 +117,13 @@ public class RawSqlTests
         using var env = new TestEnv(automatic: true);
         using var nobody = env.As("zoe", "1"); // may not read any vacation
 
+#pragma warning disable EF1002 // Only quoted identifiers are interpolated.
         // SqlQuery maps to an unmapped type (here a scalar), not to the protected entity: nothing to filter.
         var ids = nobody.Database.SqlQueryRaw<int>($"SELECT {Q("Id")} AS {Q("Value")} FROM {Q("Vacations")}").ToList();
         Assert.Equal(6, ids.Count);
 
         // ExecuteSql sends the statement as is.
         Assert.Equal(6, nobody.Database.ExecuteSqlRaw($"UPDATE {Q("Vacations")} SET {Q("IsPublic")} = {Q("IsPublic")}"));
+#pragma warning restore EF1002
     }
 }

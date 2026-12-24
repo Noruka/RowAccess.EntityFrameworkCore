@@ -16,8 +16,10 @@ public class DefaultPermissionTests
 
         Assert.Equal(new Dictionary<AccessAction, string>
         {
-            [AccessAction.Read] = "order.read", [AccessAction.Create] = "order.create",
-            [AccessAction.Update] = "order.update", [AccessAction.Delete] = "order.delete",
+            [AccessAction.Read] = "order.read",
+            [AccessAction.Create] = "order.create",
+            [AccessAction.Update] = "order.update",
+            [AccessAction.Delete] = "order.delete",
         }, o.GetConfigByName("order")!.EffectivePermissions);
 
         var invoice = o.GetConfigByName("invoice")!;

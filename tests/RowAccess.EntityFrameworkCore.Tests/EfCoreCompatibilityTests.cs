@@ -160,7 +160,7 @@ public class EfCoreCompatibilityTests(ITestOutputHelper output)
     // ---------------------------------------------------------------------------------------------------------------
 
     [Fact]
-    public void DbSet_queries_go_through_the_replaced_IAsyncQueryProvider()
+    public async Task DbSet_queries_go_through_the_replaced_IAsyncQueryProvider()
     {
         using var env = new TestEnv(registerInterceptor: false);
         using var db = ProbeDb(env);
@@ -170,8 +170,8 @@ public class EfCoreCompatibilityTests(ITestOutputHelper output)
 
         _ = db.Vacations.ToList();
         _ = db.Vacations.Count();
-        _ = db.Vacations.ToListAsync().GetAwaiter().GetResult();
-        _ = db.Vacations.CountAsync().GetAwaiter().GetResult();
+        _ = await db.Vacations.ToListAsync();
+        _ = await db.Vacations.CountAsync();
 
         Assert.Equal(
             new[] { "Execute<IEnumerable`1>", "Execute<Int32>", "ExecuteAsync<IAsyncEnumerable`1>", "ExecuteAsync<Task`1>" },
@@ -199,14 +199,14 @@ public class EfCoreCompatibilityTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void ExecuteUpdate_and_ExecuteDelete_reach_the_provider_as_calls_on_the_query_root()
+    public async Task ExecuteUpdate_and_ExecuteDelete_reach_the_provider_as_calls_on_the_query_root()
     {
         using var env = new TestEnv(registerInterceptor: false);
         using var db = ProbeDb(env);
         var probe = (ProbeQueryProvider)db.GetService<IAsyncQueryProvider>();
 
         Assert.Equal(0, db.Vacations.Where(v => v.Id < 0).ExecuteUpdate(s => s.SetProperty(v => v.IsPublic, true)));
-        Assert.Equal(0, db.Vacations.Where(v => v.Id < 0).ExecuteDeleteAsync().GetAwaiter().GetResult());
+        Assert.Equal(0, await db.Vacations.Where(v => v.Id < 0).ExecuteDeleteAsync());
 
         Assert.Collection(
             probe.Calls,
@@ -269,7 +269,7 @@ public class EfCoreCompatibilityTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Automatic_filter_applies_on_every_execution_path()
+    public async Task Automatic_filter_applies_on_every_execution_path()
     {
         using var env = new TestEnv(automatic: true);
         env.AddGrants(AccessGrant.Create("u:ana", "2", "vacations.delete", nameof(Vacation), AccessRule.ForScope("own")));
@@ -279,15 +279,15 @@ public class EfCoreCompatibilityTests(ITestOutputHelper output)
 
         Assert.Equal(new[] { 1, 2, 3 }, ana.Vacations.OrderBy(v => v.Id).Select(v => v.Id).ToArray());
         Assert.Equal(3, ana.Vacations.Count());
-        Assert.Equal(new[] { 1, 2, 3 }, ana.Vacations.OrderBy(v => v.Id).Select(v => v.Id).ToArrayAsync().GetAwaiter().GetResult());
-        Assert.Equal(3, ana.Vacations.CountAsync().GetAwaiter().GetResult());
+        Assert.Equal(new[] { 1, 2, 3 }, await ana.Vacations.OrderBy(v => v.Id).Select(v => v.Id).ToArrayAsync());
+        Assert.Equal(3, await ana.Vacations.CountAsync());
         Assert.Empty(outsider.Vacations.ToList());
 
         Assert.Equal(0, outsider.Vacations.ExecuteUpdate(s => s.SetProperty(v => v.IsPublic, true)));
         Assert.Equal(new[] { 2 }, bypass.Vacations.Where(v => v.IsPublic).Select(v => v.Id).ToArray());
 
         using var anaInCompany2 = env.As("ana", "2");
-        Assert.Equal(1, anaInCompany2.Vacations.ExecuteDeleteAsync().GetAwaiter().GetResult());
+        Assert.Equal(1, await anaInCompany2.Vacations.ExecuteDeleteAsync());
         Assert.Equal(new[] { 1, 2, 3, 4, 5 }, bypass.Vacations.OrderBy(v => v.Id).Select(v => v.Id).ToArray());
     }
 

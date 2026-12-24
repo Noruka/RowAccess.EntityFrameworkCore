@@ -351,6 +351,10 @@ await admin.RevokeAllAsync("u:ana");                                // remove a 
 
 Grants are validated when they are written, not when they are queried: entity, permission, disabled actions, scope, properties and paths, operator arity, and conversion of each value to the property type. Invalid grants throw `AccessRuleValidationException` with the list of errors. You can also call `AccessGrantValidator.Validate` or `EnsureValid` yourself.
 
+Subject and context keys are compared ordinally: `u:ana` and `u:Ana` are different subjects, whatever the collation of the grant table. Scopes, in contrast, compare the subject id with a column of your model in the database, with the collation of that column; use a case-sensitive one if two identifiers can differ only in case.
+
+`EfAccessGrantAdmin` saves through the `DbContext` it receives, so other pending changes tracked by that context are saved too. If you call it inside your own transaction, the grant cache is invalidated before the commit, and another request may cache the old grants again until they expire; commit first when that matters.
+
 An `AccessContext` that has already loaded its grants does not see later changes until `LoadGrantsAsync` runs again. In ASP.NET Core that happens on the next request, and the cache is invalidated automatically.
 
 To keep grants somewhere else, implement `IAccessGrantStore` (and `IAccessGrantAdmin` if needed). `InMemoryAccessGrantStore` is available for tests.
@@ -402,6 +406,21 @@ builder.Services.AddRowAccess(access, r => r
 
 builder.Services.AddDbContext<AppDb>((sp, o) => o.UseNpgsql(cs).UseRowAccess(sp));
 ```
+
+### Several DbContexts
+
+Register RowAccess once: a second `AddRowAccess` call throws. Declare the entities of every DbContext in the same options and add `UseRowAccess(sp)` to each additional DbContext. Options are checked against each model separately, so an entity that is not part of a model is ignored there.
+
+```csharp
+builder.Services.AddRowAccess<AppDb>(access => access
+    .ApplyConfigurationsFromAssembly(typeof(ReportsDb).Assembly));   // only if it is another assembly
+
+builder.Services.AddDbContext<ReportsDb>((sp, o) => o.UseNpgsql(reportsCs).UseRowAccess(sp));
+```
+
+All of them share the access context of the request and the grant store of `AppDb`. Only the model of `AppDb` is checked at startup; the others are checked on first use.
+
+### Resolvers and middleware
 
 - **Subject resolvers**: `SubjectFromClaims(...)` (user id claim, role claim, machine client claim) or `Subject(http => ...)`.
 - **Context resolvers**: `ContextFromHeader` (several keys separated by commas), `ContextFromRoute`, `ContextFromClaim` (one claim per key) or `Context(http => ...)`. They run in order and the first one that returns keys wins, so `ContextFromHeader(...).ContextFromClaim(...)` uses the header when present and the token otherwise.

@@ -19,10 +19,10 @@ internal static class QueryExec
         var provider = db.GetService<IAsyncQueryProvider>();
         if (!isAsync)
         {
-            return ExecuteSync.MakeGenericMethod(type).Invoke(provider, [query]);
+            return ExecuteSync.MakeGenericMethod(type).InvokeDirect(provider, query);
         }
 
-        var task = (Task)ExecuteAsyncMethod.MakeGenericMethod(typeof(Task<>).MakeGenericType(type)).Invoke(provider, [query, ct])!;
+        var task = (Task)ExecuteAsyncMethod.MakeGenericMethod(typeof(Task<>).MakeGenericType(type)).InvokeDirect(provider, query, ct)!;
         await task.ConfigureAwait(false);
         return task.GetType().GetProperty(nameof(Task<object>.Result))!.GetValue(task);
     }

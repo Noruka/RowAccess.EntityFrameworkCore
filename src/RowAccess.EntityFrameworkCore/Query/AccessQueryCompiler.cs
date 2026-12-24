@@ -23,7 +23,7 @@ namespace RowAccess.EntityFrameworkCore;
 internal sealed class AccessQueryCompiler : QueryCompiler
 {
     [ThreadStatic]
-    private static bool s_compilingUnfiltered;
+    private static bool _compilingUnfiltered;
 
     private readonly ICurrentDbContext _currentContext;
 
@@ -58,7 +58,7 @@ internal sealed class AccessQueryCompiler : QueryCompiler
     /// Gets a value indicating whether the current thread is compiling a compiled query allowed by
     /// <see cref="CompiledQueryBehavior.AllowUnfiltered"/>, which <see cref="AccessQueryInterceptor"/> must not check.
     /// </summary>
-    internal static bool CompilingUnfiltered => s_compilingUnfiltered;
+    internal static bool CompilingUnfiltered => _compilingUnfiltered;
 
     /// <inheritdoc />
     public override Func<QueryContext, TResult> CreateCompiledQuery<TResult>(Expression query)
@@ -92,14 +92,14 @@ internal sealed class AccessQueryCompiler : QueryCompiler
 
             case CompiledQueryBehavior.AllowUnfiltered:
                 Func<QueryContext, TResult> executor;
-                s_compilingUnfiltered = true;
+                _compilingUnfiltered = true;
                 try
                 {
                     executor = compile(query);
                 }
                 finally
                 {
-                    s_compilingUnfiltered = false;
+                    _compilingUnfiltered = false;
                 }
 
                 return queryContext =>

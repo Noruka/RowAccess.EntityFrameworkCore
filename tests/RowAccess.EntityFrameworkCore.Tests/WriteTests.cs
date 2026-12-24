@@ -1,12 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using RowAccess.EntityFrameworkCore;
-using Xunit.Abstractions;
 
 namespace RowAccess.EntityFrameworkCore.Tests;
 
 /// <summary>Separate actions: Read, Create, Update and Delete, each with its own grants. Writes are validated in
 /// SaveChanges (and ExecuteUpdate/ExecuteDelete with ApplyAccessFilter(action)).</summary>
-public class WriteTests(ITestOutputHelper output)
+public class WriteTests
 {
     private const string Create = "vacations.create", Update = "vacations.update", Delete = "vacations.delete";
     private static AccessGrant G(string subject, string? ctx, string permission, AccessRule rule)

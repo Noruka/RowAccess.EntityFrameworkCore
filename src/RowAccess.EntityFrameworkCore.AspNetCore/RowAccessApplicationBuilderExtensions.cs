@@ -46,7 +46,8 @@ public static partial class RowAccessApplicationBuilderExtensions
             await access.LoadGrantsAsync(http.RequestServices.GetRequiredService<IAccessGrantStore>(), http.RequestAborted).ConfigureAwait(false);
             if (logger is not null && access.Subject is not null)
             {
-                GrantsLoaded(logger, access.Grants.Count, access.ContextKeys.Count, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+                var elapsed = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                GrantsLoaded(logger, access.Grants.Count, access.ContextKeys.Count, elapsed);
             }
 
             if (builder.RejectUnknownContexts && access.Subject is not null && access.ContextKeys.Count > 0 && !CoversAllContexts(access))

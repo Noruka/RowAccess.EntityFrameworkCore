@@ -22,8 +22,10 @@ public sealed class AccessRule
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
     };
 
+    internal const int SupportedVersion = 1;
+
     /// <summary>Gets or sets the rule format version. Only version 1 is supported.</summary>
-    public int Version { get; set; } = 1;
+    public int Version { get; set; } = SupportedVersion;
 
     /// <summary>Gets or sets the rule kind. It is required in JSON, so a missing kind never means <see cref="RuleKind.All"/>.</summary>
     [JsonRequired]

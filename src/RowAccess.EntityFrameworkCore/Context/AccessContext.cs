@@ -86,9 +86,11 @@ public sealed class AccessContext : IAccessContext
     public async Task LoadGrantsAsync(IAccessGrantStore store, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(store);
+
+        // If loading fails, the grants of a previous subject or context must not remain.
+        Grants = [];
         if (Subject is null)
         {
-            Grants = [];
             return;
         }
 

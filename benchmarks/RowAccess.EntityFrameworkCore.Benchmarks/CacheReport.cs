@@ -23,7 +23,14 @@ public static class CacheReport
         };
         listener.SetMeasurementEventCallback<long>((i, v, _, _) =>
         {
-            if (i.Name.EndsWith("hits", StringComparison.Ordinal)) hits = v; else misses = v;
+            if (i.Name.EndsWith("hits", StringComparison.Ordinal))
+            {
+                hits = v;
+            }
+            else
+            {
+                misses = v;
+            }
         });
         listener.Start();
 

@@ -32,8 +32,7 @@ public sealed class EfAccessGrantAdmin : IAccessGrantAdmin
         ArgumentNullException.ThrowIfNull(rule);
         Validate(key, rule);
         var json = rule.ToJson();
-        var existing = await ByKey(key).FirstOrDefaultAsync(g => g.RuleJson == json, cancellationToken).ConfigureAwait(false);
-        if (existing is not null)
+        if ((await ByKeyAsync(key, cancellationToken).ConfigureAwait(false)).Find(g => g.RuleJson == json) is { } existing)
         {
             return existing;
         }
@@ -61,7 +60,7 @@ public sealed class EfAccessGrantAdmin : IAccessGrantAdmin
     /// <inheritdoc />
     public async Task<int> RevokeAsync(AccessGrantKey key, CancellationToken cancellationToken = default)
     {
-        var grants = await ByKey(key).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var grants = await ByKeyAsync(key, cancellationToken).ConfigureAwait(false);
         _db.RemoveRange(grants);
         await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return grants.Count;
@@ -75,6 +74,7 @@ public sealed class EfAccessGrantAdmin : IAccessGrantAdmin
             .Where(g => g.SubjectKey == subjectKey)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
+        grants.RemoveAll(g => g.SubjectKey != subjectKey);
         _db.RemoveRange(grants);
         await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return grants.Count;
@@ -94,7 +94,7 @@ public sealed class EfAccessGrantAdmin : IAccessGrantAdmin
             Validate(key, rule);
         }
 
-        _db.RemoveRange(await ByKey(key).ToListAsync(cancellationToken).ConfigureAwait(false));
+        _db.RemoveRange(await ByKeyAsync(key, cancellationToken).ConfigureAwait(false));
         var added = new List<AccessGrant>();
         foreach (var json in ruleList.Select(r => r.ToJson()).Distinct())
         {
@@ -124,9 +124,20 @@ public sealed class EfAccessGrantAdmin : IAccessGrantAdmin
         }
     }
 
-    private IQueryable<AccessGrant> ByKey(AccessGrantKey key) => _db.Set<AccessGrant>()
-        .Where(g => g.SubjectKey == key.SubjectKey
-                    && g.ContextKey == key.ContextKey
-                    && g.Permission == key.Permission
-                    && g.Entity == key.Entity);
+    /// <summary>
+    /// The grants under the exact key. The database narrows them with its own collation, which may ignore case, so the
+    /// result is compared again ordinally.
+    /// </summary>
+    private async Task<List<AccessGrant>> ByKeyAsync(AccessGrantKey key, CancellationToken cancellationToken)
+    {
+        var grants = await _db.Set<AccessGrant>()
+            .Where(g => g.SubjectKey == key.SubjectKey
+                        && g.ContextKey == key.ContextKey
+                        && g.Permission == key.Permission
+                        && g.Entity == key.Entity)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        grants.RemoveAll(g => new AccessGrantKey(g.SubjectKey, g.ContextKey, g.Permission, g.Entity) != key);
+        return grants;
+    }
 }

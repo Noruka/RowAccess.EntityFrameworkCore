@@ -143,7 +143,7 @@ public class QueryBypassTests
         Assert.Throws<DeniedColumnException>(() => employees.Select(e => new QbVacationDto { Vacations = e.Vacations.ToList() }).ToList());
         Assert.Throws<DeniedColumnException>(() => employees.Select(e => (System.Collections.IEnumerable)e.Vacations).ToList()); // no element type
         Assert.Throws<DeniedColumnException>(() => employees.Select(e => new QbBox { Value = (object)e.Vacations }).ToList());
-        Assert.Throws<DeniedColumnException>(() => employees.Select(e => new QbBox { Value = (object)e.Vacations.OrderBy(v => v.Id).FirstOrDefault() }).ToList());
+        Assert.Throws<DeniedColumnException>(() => employees.Select(e => new QbBox { Value = (object?)e.Vacations.OrderBy(v => v.Id).FirstOrDefault() }).ToList());
         Assert.NotEmpty(employees.Select(e => new QbVacationDto { Ids = e.Vacations.Select(v => v.Id).ToList() }).ToList());
     }
 

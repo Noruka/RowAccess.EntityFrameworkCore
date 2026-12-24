@@ -67,11 +67,22 @@ public static class RowAccessServiceCollectionExtensions
     /// <param name="options">The access configuration.</param>
     /// <param name="configure">Configures the integration. A grant store is required.</param>
     /// <returns>The service collection.</returns>
-    /// <exception cref="InvalidOperationException">No grant store is configured.</exception>
+    /// <remarks>
+    /// Call it once per application. To protect several DbContexts, declare their entities in the same options and add
+    /// <see cref="UseRowAccess"/> to the options of each DbContext.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">No grant store is configured, or RowAccess is already registered.</exception>
     public static IServiceCollection AddRowAccess(this IServiceCollection services, AccessOptions options, Action<RowAccessBuilder>? configure = null)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(options);
+
+        if (services.Any(d => d.ServiceType == typeof(RowAccessBuilder)))
+        {
+            throw new InvalidOperationException(
+                "RowAccess is already registered. A second registration would replace the configuration of the first one and leave its "
+                + "entities unprotected. Declare the entities of every DbContext in one AccessOptions and call UseRowAccess(sp) on the others.");
+        }
 
         var builder = new RowAccessBuilder();
         configure?.Invoke(builder);

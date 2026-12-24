@@ -64,7 +64,7 @@ public static class AccessGrantValidator
             }
         }
 
-        if (rule.Version != 1)
+        if (rule.Version != AccessRule.SupportedVersion)
         {
             errors.Add($"Rule version {rule.Version} is not supported.");
         }
