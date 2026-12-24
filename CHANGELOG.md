@@ -6,7 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-Fixes from a second review of the whole code base. The public API is unchanged.
+## [10.0.0-rc.3] - 2026-12-24
+
+Third release candidate, with the fixes from a second review of the whole code base. The public API is unchanged, but some fixes change behavior: entries marked **Breaking** may require changes in applications that worked with rc.2.
 
 ### Security
 
@@ -146,7 +148,8 @@ First public preview.
 - DbContext pooling support with `IPoolableAccessDbContext` and `AccessDbContextFactory<TContext>`.
 - `RowAccess.EntityFrameworkCore.AspNetCore`: `AddRowAccess`, `UseRowAccess` middleware, subject and context resolvers, EF Core grant store and `HybridCache` grant caching with tenant partitioning.
 
-[Unreleased]: https://github.com/Noruka/RowAccess.EntityFrameworkCore/compare/v10.0.0-rc.2...HEAD
+[Unreleased]: https://github.com/Noruka/RowAccess.EntityFrameworkCore/compare/v10.0.0-rc.3...HEAD
+[10.0.0-rc.3]: https://github.com/Noruka/RowAccess.EntityFrameworkCore/compare/v10.0.0-rc.2...v10.0.0-rc.3
 [10.0.0-rc.2]: https://github.com/Noruka/RowAccess.EntityFrameworkCore/compare/v10.0.0-rc.1...v10.0.0-rc.2
 [10.0.0-rc.1]: https://github.com/Noruka/RowAccess.EntityFrameworkCore/compare/v10.0.0-preview.3...v10.0.0-rc.1
 [10.0.0-preview.3]: https://github.com/Noruka/RowAccess.EntityFrameworkCore/compare/v10.0.0-preview.2...v10.0.0-preview.3
