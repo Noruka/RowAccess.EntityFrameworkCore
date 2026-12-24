@@ -1,0 +1,98 @@
+name: tests
+
+# Every pull request runs the suite on SQLite. Run the workflow manually (Actions > tests > Run workflow) to run it on
+# the other verified databases too, for example before a release.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sqlite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Build
+        run: dotnet build RowAccess.EntityFrameworkCore.slnx -c Release
+
+      - name: Test (explicit mode)
+        run: dotnet test RowAccess.EntityFrameworkCore.slnx -c Release --no-build
+
+      - name: Test (automatic mode)
+        run: dotnet test RowAccess.EntityFrameworkCore.slnx -c Release --no-build
+        env:
+          ROWACCESS_AUTOMATIC: "1"
+
+  databases:
+    if: github.event_name == 'workflow_dispatch'
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # The ports and passwords are the defaults of TestProvider (TestEnv.cs).
+        include:
+          - name: PostgreSQL 17
+            provider: postgres
+            run: -p 5432:5432 -e POSTGRES_PASSWORD=pg postgres:17 -c max_connections=400
+            ready: pg_isready -h 127.0.0.1 -U postgres
+          - name: SQL Server 2022
+            provider: sqlserver
+            run: -p 1433:1433 -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD=Pass@word1 mcr.microsoft.com/mssql/server:2022-latest
+            ready: /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Pass@word1 -Q "SELECT 1"
+          - name: MySQL 8.4
+            provider: mysql
+            run: -p 3306:3306 -e MYSQL_ROOT_PASSWORD=my mysql:8.4
+            ready: mysql -h 127.0.0.1 -uroot -pmy -e "SELECT 1"
+          - name: MariaDB 11.4
+            provider: mysql
+            run: -p 3306:3306 -e MARIADB_ROOT_PASSWORD=my mariadb:11.4
+            ready: mariadb -h 127.0.0.1 -uroot -pmy -e "SELECT 1"
+    env:
+      ROWACCESS_PROVIDER: ${{ matrix.provider }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Start the database
+        run: docker run -d --name db ${{ matrix.run }}
+
+      - name: Build
+        run: dotnet build RowAccess.EntityFrameworkCore.slnx -c Release
+
+      - name: Wait for the database
+        run: |
+          for _ in $(seq 60); do
+            if docker exec db ${{ matrix.ready }} > /dev/null 2>&1; then exit 0; fi
+            sleep 2
+          done
+          docker logs db
+          exit 1
+
+      - name: Test (explicit mode)
+        run: dotnet test RowAccess.EntityFrameworkCore.slnx -c Release --no-build
+
+      - name: Test (automatic mode)
+        run: dotnet test RowAccess.EntityFrameworkCore.slnx -c Release --no-build
+        env:
+          ROWACCESS_AUTOMATIC: "1"

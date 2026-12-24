@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Diagnostics;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -9,7 +8,6 @@ using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
-using Microsoft.EntityFrameworkCore.Query;
 using Microsoft.Extensions.Logging;
 
 namespace RowAccess.EntityFrameworkCore;
@@ -33,7 +31,7 @@ namespace RowAccess.EntityFrameworkCore;
 /// batches: one query per entity type and action when the key is a single column. In <c>SaveChangesAsync</c> every query
 /// is asynchronous.
 /// </remarks>
-public sealed class AccessSaveChangesInterceptor : SaveChangesInterceptor
+public sealed partial class AccessSaveChangesInterceptor : SaveChangesInterceptor
 {
     /// <summary>The maximum number of keys per validation query, to stay within provider parameter limits.</summary>
     internal const int BatchSize = 500;
@@ -54,11 +52,6 @@ public sealed class AccessSaveChangesInterceptor : SaveChangesInterceptor
     private static readonly MethodInfo StoredKeysMethod =
         typeof(AccessSaveChangesInterceptor).GetMethod(nameof(StoredKeysMatchingCore), BindingFlags.NonPublic | BindingFlags.Static)!;
 
-    /// <summary>Compares key values (with their <see cref="IKey"/> first) element by element.</summary>
-    private static readonly IEqualityComparer<object?[]> KeyComparer = EqualityComparer<object?[]>.Create(
-        (a, b) => StructuralComparisons.StructuralEqualityComparer.Equals(a, b),
-        a => StructuralComparisons.StructuralEqualityComparer.GetHashCode(a));
-
     private readonly AccessOptions _options;
 
     /// <summary>
@@ -76,7 +69,7 @@ public sealed class AccessSaveChangesInterceptor : SaveChangesInterceptor
     public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
     {
         ArgumentNullException.ThrowIfNull(eventData);
-        ValidateAsync(eventData.Context, isAsync: false, default).GetAwaiter().GetResult();
+        ValidateAsync(eventData.Context, isAsync: false, default).AsTask().GetAwaiter().GetResult();
         return result;
     }
 
@@ -233,7 +226,7 @@ public sealed class AccessSaveChangesInterceptor : SaveChangesInterceptor
                 var key = OwnerKey(e);
                 addedOrDeleted ??= entries.Where(o => o.State is EntityState.Added or EntityState.Deleted && !o.Metadata.IsOwned())
                     .Select(o => TrackedKey(o.Metadata, StoredKey(o)))
-                    .ToHashSet(KeyComparer);
+                    .ToHashSet(KeyExpressions.Comparer);
                 if (key is null || !addedOrDeleted.Contains(TrackedKey(owner, key)))
                 {
                     checks.Add(new Check(e, owner, AccessAction.Update, Stored: true, Current: false, key));
@@ -261,7 +254,7 @@ public sealed class AccessSaveChangesInterceptor : SaveChangesInterceptor
     /// <summary>Whether a check reads a discarded write: the owner of an owned entry, or a tracked principal of a navigating rule.</summary>
     private static bool Reads(Check c, List<(object Entity, object?[] Key)> discarded)
         => c.Owned
-            ? c.Key is not null && discarded.Exists(d => KeyComparer.Equals(d.Key, TrackedKey(c.Target, c.Key)))
+            ? c.Key is not null && discarded.Exists(d => KeyExpressions.Comparer.Equals(d.Key, TrackedKey(c.Target, c.Key)))
             : c.Entry.References.Any(r => r.CurrentValue is { } target && discarded.Exists(d => ReferenceEquals(d.Entity, target)));
 
     /// <summary>
@@ -533,160 +526,9 @@ public sealed class AccessSaveChangesInterceptor : SaveChangesInterceptor
         return key.All(p => values.GetValueOrDefault(p) is not null) ? [.. key.Select(p => values[p])] : null;
     }
 
-    /// <summary>
-    /// A non-owned relationship that the database applies when the principal is deleted (ON DELETE CASCADE / SET NULL),
-    /// including to rows that are not tracked. The key that links a TPT derived table to its base table is the same row,
-    /// not a dependent.
-    /// </summary>
-    internal static bool DbCascades(IForeignKey fk)
-        => fk.DeleteBehavior is DeleteBehavior.Cascade or DeleteBehavior.SetNull && !fk.IsOwnership && !fk.DeclaringEntityType.IsOwned()
-           && !(fk.IsBaseLinking() && fk.PrincipalEntityType.IsAssignableFrom(fk.DeclaringEntityType));
-
-    /// <summary>The cascading relationships of rows of <paramref name="type"/>, which may also be rows of a derived type.</summary>
-    internal static IEnumerable<IForeignKey> CascadesFrom(IEntityType type)
-        => type.GetDerivedTypesInclusive().SelectMany(t => t.GetReferencingForeignKeys()).Distinct().Where(DbCascades);
-
-    /// <summary>The cascading relationships of a deleted row of <paramref name="type"/> that can reach a protected entity type.</summary>
-    private IEnumerable<IForeignKey> ProtectedCascades(IEntityType type)
-        => type.GetReferencingForeignKeys().Where(fk => DbCascades(fk) && ProtectedReached(_options, fk, []) is not null);
-
-    /// <summary>A protected entity type the cascade of <paramref name="fk"/> can reach, or null.</summary>
-    internal static IEntityType? ProtectedReached(AccessOptions options, IForeignKey fk, HashSet<IForeignKey> seen)
-        => fk.DeclaringEntityType.GetDerivedTypesInclusive().FirstOrDefault(t => options.IsProtected(t.ClrType))
-           ?? (fk.DeleteBehavior == DeleteBehavior.Cascade
-               ? CascadesFrom(fk.DeclaringEntityType).Where(seen.Add).Select(next => ProtectedReached(options, next, seen)).FirstOrDefault(t => t is not null)
-               : null);
-
-    /// <summary>
-    /// Returns why deleting <paramref name="principals"/> (of one entity type) would make the database delete or update
-    /// protected rows the subject may not delete or update, or null. One query per relationship and level.
-    /// </summary>
-    private async ValueTask<string?> CascadeReason(DbContext db, EntityEntry[] principals,
-        Func<Type, AccessAction, (LambdaExpression? Predicate, string Decision)> rule, bool isAsync, CancellationToken ct)
-    {
-        foreach (var fk in ProtectedCascades(principals[0].Metadata))
-        {
-            var keys = principals.Select(e => fk.PrincipalKey.Properties.Select(p => e.OriginalValues[p]).ToArray())
-                .Where(k => k.All(v => v is not null))
-                .ToList();
-            if (keys.Count > 0
-                && await CascadeLevel(db, fk, x => KeyIn(x, fk.Properties, keys), 1, [fk], rule, isAsync, ct).ConfigureAwait(false) is { } reason)
-            {
-                return reason;
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>
-    /// Checks the rows of <paramref name="fk"/>'s dependent that <paramref name="reached"/> selects, then the levels below
-    /// them, each one a subquery over the previous level.
-    /// </summary>
-    private async ValueTask<string?> CascadeLevel(DbContext db, IForeignKey fk, Func<Expression, Expression> reached, int depth,
-        IReadOnlyList<IForeignKey> path, Func<Type, AccessAction, (LambdaExpression? Predicate, string Decision)> rule,
-        bool isAsync, CancellationToken ct)
-    {
-        var setNull = fk.DeleteBehavior == DeleteBehavior.SetNull;
-        foreach (var type in fk.DeclaringEntityType.GetDerivedTypesInclusive().Where(t => _options.IsProtected(t.ClrType)))
-        {
-            var (predicate, decision) = rule(type.ClrType, setNull ? AccessAction.Update : AccessAction.Delete);
-            if (predicate is null)
-            {
-                continue;
-            }
-
-            var x = predicate.Parameters[0];
-            var denied = Expression.Lambda(Expression.AndAlso(reached(x), Expression.Not(predicate.Body)), x);
-            if (await Exists(db, type.ClrType, RootFiltered(db, type.ClrType, denied, out _), isAsync, ct).ConfigureAwait(false))
-            {
-                return setNull
-                    ? $"deleting it would set to null the reference of {type.ClrType.Name} rows the subject may not update ({decision})"
-                    : $"deleting it would cascade to {type.ClrType.Name} rows the subject may not delete ({decision})";
-            }
-        }
-
-        if (setNull)
-        {
-            return null;
-        }
-
-        var dependent = fk.DeclaringEntityType;
-        foreach (var next in CascadesFrom(dependent).Where(n => ProtectedReached(_options, n, []) is not null))
-        {
-            Expression Below(Expression e) => References(db, dependent, reached, next, e);
-            if (depth == MaxCascadeDepth || path.Contains(next))
-            {
-                // ponytail: no recursive SQL, so a cycle (a self-reference) is followed level by level while rows exist,
-                // up to MaxCascadeDepth; deeper rows are denied. A recursive CTE per provider would lift the limit.
-                var y = Expression.Parameter(next.DeclaringEntityType.ClrType, "y");
-                if (!await Exists(db, y.Type, RootFiltered(db, y.Type, Expression.Lambda(Below(y), y), out _), isAsync, ct).ConfigureAwait(false))
-                {
-                    continue;
-                }
-
-                if (depth == MaxCascadeDepth)
-                {
-                    return $"deleting it would cascade more than {MaxCascadeDepth} levels deep to {y.Type.Name} rows";
-                }
-            }
-
-            if (await CascadeLevel(db, next, Below, depth + 1, [.. path, next], rule, isAsync, ct).ConfigureAwait(false) is { } reason)
-            {
-                return reason;
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary><c>Set&lt;T&gt;().Any(d =&gt; reached(d) &amp;&amp; d.Key == e.ForeignKey)</c>: <paramref name="e"/> references a reached row.</summary>
-    private static Expression References(DbContext db, IEntityType type, Func<Expression, Expression> reached, IForeignKey fk, Expression e)
-    {
-        var d = Expression.Parameter(type.ClrType, "d");
-        Expression match = reached(d);
-        for (var i = 0; i < fk.Properties.Count; i++)
-        {
-            match = Expression.AndAlso(match, Equal(Property(d, fk.PrincipalKey.Properties[i]), Property(e, fk.Properties[i])));
-        }
-
-        return Expression.Call(typeof(Queryable), nameof(Queryable.Any), [type.ClrType],
-            InternalRoot(db, type.ClrType, out _), Expression.Quote(Expression.Lambda(match, d)));
-    }
-
-    /// <summary>The foreign key of <paramref name="x"/> is one of <paramref name="keys"/>.</summary>
-    private static Expression KeyIn(Expression x, IReadOnlyList<IProperty> fk, List<object?[]> keys)
-    {
-        if (fk.Count == 1)
-        {
-            var values = Array.CreateInstance(fk[0].ClrType, keys.Count);
-            for (var i = 0; i < keys.Count; i++)
-            {
-                values.SetValue(keys[i][0], i);
-            }
-
-            return Expression.Call(typeof(Enumerable), nameof(Enumerable.Contains), [fk[0].ClrType],
-                RowEvaluator.Captured(values, values.GetType()), Property(x, fk[0]));
-        }
-
-        return keys.Select(k => fk.Select((p, i) => (Expression)Expression.Equal(Property(x, p), RowEvaluator.Captured(k[i], p.ClrType)))
-                .Aggregate(Expression.AndAlso))
-            .Aggregate(Expression.OrElse);
-    }
-
-    /// <summary><c>EF.Property&lt;T&gt;(x, name)</c>, which also reaches shadow foreign keys.</summary>
-    private static MethodCallExpression Property(Expression x, IProperty property)
-        => Expression.Call(typeof(EF), nameof(EF.Property), [property.ClrType], x, Expression.Constant(property.Name));
-
-    /// <summary><c>a == b</c>, lifting the non-nullable side when only one of them is nullable.</summary>
-    private static BinaryExpression Equal(Expression a, Expression b)
-        => a.Type == b.Type ? Expression.Equal(a, b)
-            : Nullable.GetUnderlyingType(a.Type) is null ? Expression.Equal(Expression.Convert(a, b.Type), b)
-            : Expression.Equal(a, Expression.Convert(b, a.Type));
-
     private static Expression InternalRoot(DbContext db, Type type, out IQueryable set)
     {
-        set = (IQueryable)SetMethod.MakeGenericMethod(type).Invoke(db, null)!;
+        set = (IQueryable)SetMethod.MakeGenericMethod(type).InvokeDirect(db)!;
         return Expression.Call(AccessMarkers.InternalMethod.MakeGenericMethod(type), set.Expression);
     }
 
@@ -709,7 +551,7 @@ public sealed class AccessSaveChangesInterceptor : SaveChangesInterceptor
     private static Task<HashSet<object?>> StoredKeysMatching(DbContext db, Type type, IProperty pk, LambdaExpression predicate,
         List<object?> keys, bool isAsync, CancellationToken ct)
         => (Task<HashSet<object?>>)StoredKeysMethod.MakeGenericMethod(type, pk.ClrType)
-            .Invoke(null, [db, pk, predicate, keys, isAsync, ct])!;
+            .InvokeDirect(null, db, pk, predicate, keys, isAsync, ct)!;
 
     private static async Task<HashSet<object?>> StoredKeysMatchingCore<T, TKey>(DbContext db, IProperty pk,
         LambdaExpression predicate, List<object?> keys, bool isAsync, CancellationToken ct) where T : class
@@ -717,12 +559,14 @@ public sealed class AccessSaveChangesInterceptor : SaveChangesInterceptor
         var filtered = RootFiltered(db, typeof(T), predicate, out var set);
         var query = set.Provider.CreateQuery<T>(filtered);
         var k = Expression.Parameter(typeof(T), "k");
-        var prop = Expression.Property(k, pk.PropertyInfo!);
+        var prop = KeyExpressions.Property(k, pk);
         var values = keys.Select(v => (TKey)v!).ToList();
         var contains = Expression.Call(typeof(Enumerable), nameof(Enumerable.Contains), [typeof(TKey)],
             Expression.Property(Expression.Constant(new Box<List<TKey>>(values)), nameof(Box<object>.Value)), prop);
         var ids = query.Where(Expression.Lambda<Func<T, bool>>(contains, k)).Select(Expression.Lambda<Func<T, TKey>>(prop, k));
         var list = isAsync ? await ids.ToListAsync(ct).ConfigureAwait(false) : ids.ToList();
-        return list.Select(v => (object?)v).ToHashSet();
+        var comparer = pk.GetKeyValueComparer();
+        return list.Select(v => (object?)v)
+            .ToHashSet(EqualityComparer<object?>.Create(comparer.Equals, v => v is null ? 0 : comparer.GetHashCode(v)));
     }
 }

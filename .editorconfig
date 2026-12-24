@@ -45,5 +45,12 @@ dotnet_naming_symbols.constants.applicable_kinds = field
 dotnet_naming_symbols.constants.required_modifiers = const
 dotnet_naming_style.pascal.capitalization = pascal_case
 
+[src/**.cs]
+# A library never resumes on the caller's synchronization context.
+dotnet_diagnostic.CA2007.severity = warning
+dotnet_diagnostic.IDE0005.severity = warning
+# Expression factories return Expression on purpose, whatever node they build today.
+dotnet_diagnostic.CA1859.severity = none
+
 [tests/**.cs]
 csharp_prefer_braces = false:none

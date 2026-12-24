@@ -2,21 +2,24 @@ name: publish
 
 # Push a tag such as v10.0.0-preview.1 to test, pack and publish both packages to nuget.org.
 # Authentication uses nuget.org Trusted Publishing (OIDC), so no API key is stored in the repository.
+# Actions are pinned to commit SHAs: a moved tag cannot change what runs with permission to publish.
 on:
   push:
     tags: ["v*"]
 
-jobs:
-  publish:
-    runs-on: ubuntu-latest
-    environment: nuget
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@v4
+permissions:
+  contents: read
 
-      - uses: actions/setup-dotnet@v4
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: "10.0.x"
 
@@ -39,13 +42,32 @@ jobs:
           dotnet pack src/RowAccess.EntityFrameworkCore -c Release -o artifacts -p:Version="$PKG_VERSION"
           dotnet pack src/RowAccess.EntityFrameworkCore.AspNetCore -c Release -o artifacts -p:Version="$PKG_VERSION"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages
           path: artifacts/
+          if-no-files-found: error
+
+  # Only this job can request the publishing token; it runs no code of the repository or its test dependencies.
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: nuget
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: artifacts
 
       - name: NuGet login (OIDC)
-        uses: NuGet/login@v1
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         id: login
         with:
           user: shiruka

@@ -1,11 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using RowAccess.EntityFrameworkCore;
-using Xunit.Abstractions;
 
 namespace RowAccess.EntityFrameworkCore.Tests;
 
 /// <summary>Query shapes: Join, LeftJoin, GroupJoin, GroupBy, Include/ThenInclude and AutoInclude.</summary>
-public class QueryShapeTests(ITestOutputHelper output)
+public class QueryShapeTests
 {
     [Fact]
     public void Explicit_join_applies_both_sides_and_denied_columns_follow_projection_rules()
@@ -85,12 +84,12 @@ public class QueryShapeTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void AutoInclude_towards_a_protected_entity_is_a_model_validation_error()
+    public async Task AutoInclude_towards_a_protected_entity_is_a_model_validation_error()
     {
         using var env = new TestEnv();
         env.AddGrants(AccessGrant.Create("u:eva", "1", "employees.read", nameof(Employee), AccessRule.All()));
         var ac = new AccessContext { Subject = new AccessSubject("eva"), ContextKey = "1" };
-        using (var loader = env.AsBypass()) ac.LoadGrantsAsync(new EfAccessGrantStore(loader)).GetAwaiter().GetResult();
+        using (var loader = env.AsBypass()) await ac.LoadGrantsAsync(new EfAccessGrantStore(loader));
         using var db = new AutoIncludeDb(env.DbOptions, ac, env.Options);
 
         var error = Assert.Throws<InvalidOperationException>(() => db.Employees.ApplyAccessFilter().IgnoreAutoIncludes().ToList());

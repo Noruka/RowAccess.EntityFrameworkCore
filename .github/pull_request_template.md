@@ -12,7 +12,7 @@
 
 ## Tests
 
-<!-- There is no CI for the test suite yet. Tick the providers you ran the full suite against. -->
+<!-- CI runs the suite on SQLite. Tick the providers you ran the full suite against. -->
 
 - [ ] SQLite
 - [ ] PostgreSQL

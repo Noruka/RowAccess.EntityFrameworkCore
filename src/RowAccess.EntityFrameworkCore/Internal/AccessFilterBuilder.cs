@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -410,7 +411,7 @@ internal static class AccessFilterBuilder
         {
             var rules = candidates
                 .Where(g => g.Entity == config.Name && g.Permission == permission && (g.ContextKey is null || g.ContextKey == key))
-                .Select(g => g.GetRule())
+                .Select(SupportedRule)
                 .ToList();
             if (rules.Count > 0)
             {
@@ -418,6 +419,12 @@ internal static class AccessFilterBuilder
             }
         }
     }
+
+    /// <summary>The rule of a grant. A rule written for a later format could mean something else, so it is not evaluated.</summary>
+    private static AccessRule SupportedRule(AccessGrant grant)
+        => grant.GetRule() is { Version: AccessRule.SupportedVersion } rule
+            ? rule
+            : throw new InvalidOperationException($"The rule of a grant on '{grant.Entity}' uses a version that is not supported.");
 
     /// <summary>
     /// The columns the read filter denies to the subject, from the same grants as <see cref="FromGrants"/> but without
@@ -504,12 +511,17 @@ internal static class AccessFilterBuilder
         {
             case RuleKind.Values:
                 {
+                    if (rule.Values is null)
+                    {
+                        throw new InvalidOperationException($"A Values rule on '{rule.Property}' has no values.");
+                    }
+
                     var member = Field(entityType, config, rule.Property, x);
                     var elementType = Nullable.GetUnderlyingType(member.Type) ?? member.Type;
 
                     // Captured rather than wrapped in EF.Parameter: EF Core parameterizes it anyway and this respects the
                     // configured collection translation mode (UseParameterizedCollectionMode).
-                    return Contains(member, elementType, rule.Values!);
+                    return Contains(member, elementType, rule.Values);
                 }
 
             case RuleKind.Fields:
@@ -524,8 +536,8 @@ internal static class AccessFilterBuilder
 
             case RuleKind.Scope:
                 {
-                    var definition = options.GetScope(rule.Scope!);
-                    if (!config.ScopePaths.TryGetValue(rule.Scope!, out var path))
+                    var definition = options.GetScope(rule.Scope ?? throw new InvalidOperationException("A Scope rule has no scope name."));
+                    if (!config.ScopePaths.TryGetValue(rule.Scope, out var path))
                     {
                         throw new InvalidOperationException($"{entityType.Name} does not define a path for scope '{rule.Scope}'.");
                     }
@@ -555,6 +567,13 @@ internal static class AccessFilterBuilder
     {
         var member = Field(entityType, config, condition.Property, x);
         var elementType = Nullable.GetUnderlyingType(member.Type) ?? member.Type;
+
+        var arity = FieldCondition.Arity(condition.Op);
+        if (arity is { } count ? condition.Values.Count != count : condition.Values.Count == 0)
+        {
+            throw new InvalidOperationException(
+                $"{condition.Property} {condition.Op}: requires {arity?.ToString(CultureInfo.InvariantCulture) ?? "at least one"} value(s).");
+        }
 
         Expression Value(int i) => Captured(condition.Values[i].Deserialize(elementType), member.Type);
 
@@ -621,7 +640,7 @@ internal static class AccessFilterBuilder
         }
 
         // Use the DbSet's own root expression, which EF Core recognizes as a query root.
-        var set = (IQueryable)SetMethod.MakeGenericMethod(definition.SourceType).Invoke(db, null)!;
+        var set = (IQueryable)SetMethod.MakeGenericMethod(definition.SourceType).InvokeDirect(db)!;
         var root = Expression.Call(AccessMarkers.InternalMethod.MakeGenericMethod(definition.SourceType), set.Expression);
         return Expression.Call(
             AnyWithPredicate.MakeGenericMethod(definition.SourceType),

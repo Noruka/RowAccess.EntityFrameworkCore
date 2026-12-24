@@ -20,7 +20,7 @@ public class FieldRuleAndValidationTests
             G("u:f2", AccessRule.ForFields(FieldCondition.Of("EmployeeId", FieldOperator.Ne, 1), FieldCondition.Of("IsPublic", FieldOperator.Eq, false))),
             G("u:f3", AccessRule.ForFields(FieldCondition.Of("Reason", FieldOperator.Ge, "T"))),        // string: Trip, Wedding
             G("u:f4", AccessRule.ForFields(FieldCondition.Of("Id", FieldOperator.NotIn, 1, 2))),
-            G("u:f5", AccessRule.ForFields(FieldCondition.Of("Id", FieldOperator.Lt, 2)))  ,
+            G("u:f5", AccessRule.ForFields(FieldCondition.Of("Id", FieldOperator.Lt, 2))),
             G("u:f5", AccessRule.ForFields(FieldCondition.Of("Id", FieldOperator.Gt, 3))));             // two rules: OR
 
         using (var f1 = env.As("f1", "1")) Assert.Equal(new[] { 2, 3 }, Ids(f1));

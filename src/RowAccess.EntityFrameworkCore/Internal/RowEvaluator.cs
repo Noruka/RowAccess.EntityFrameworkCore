@@ -1,9 +1,7 @@
-using System.Collections.Concurrent;
 using System.Linq.Expressions;
 using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Query;
 
@@ -19,7 +17,7 @@ namespace RowAccess.EntityFrameworkCore;
 /// <c>EF.Parameter(v)</c> becomes <c>v</c>. Anything else (collections of <c>x</c>, <c>x</c> as a whole) throws <see cref="NotSupportedException"/>.
 /// Navigations are resolved first, then subqueries, which may depend on them.
 /// </remarks>
-internal static class RowEvaluator
+internal static partial class RowEvaluator
 {
     private static readonly MethodInfo FirstOrDefaultMethod = typeof(Queryable).GetMethods()
         .Single(m => m.Name == nameof(Queryable.FirstOrDefault) && m.GetParameters().Length == 1);
@@ -221,7 +219,7 @@ internal static class RowEvaluator
         Expression? body = null;
         for (var i = 0; i < properties.Count; i++)
         {
-            var eq = Expression.Equal(Expression.Property(x, properties[i].PropertyInfo!), Captured(values[i], properties[i].ClrType));
+            var eq = Expression.Equal(KeyExpressions.Property(x, properties[i]), Captured(values[i], properties[i].ClrType));
             body = body is null ? eq : Expression.AndAlso(body, eq);
         }
         return Expression.Lambda(body!, x);
@@ -277,7 +275,7 @@ internal static class RowEvaluator
             if (chain.Count == 2
                 && entry.Reference(nav.Name).TargetEntry is { State: EntityState.Added or EntityState.Modified } target
                 && target.Metadata.FindProperty(chain[1].Name) is { } tracked
-                && fk.PrincipalKey.Properties.Select(k => target.CurrentValues[k]).SequenceEqual(fkValues))
+                && KeyExpressions.Comparer.Equals([.. fk.PrincipalKey.Properties.Select(k => target.CurrentValues[k])], fkValues))
             {
                 return Expression.Constant(target.CurrentValues[tracked], node.Type);
             }
@@ -289,7 +287,7 @@ internal static class RowEvaluator
             for (var i = 0; i < fk.PrincipalKey.Properties.Count; i++)
             {
                 var pk = fk.PrincipalKey.Properties[i];
-                var eq = Expression.Equal(Expression.Property(p, pk.PropertyInfo!), Captured(fkValues[i], pk.ClrType));
+                var eq = Expression.Equal(KeyExpressions.Property(p, pk), Captured(fkValues[i], pk.ClrType));
                 keyEq = keyEq is null ? eq : Expression.AndAlso(keyEq, eq);
             }
             Expression selector = p;
@@ -298,7 +296,7 @@ internal static class RowEvaluator
                 selector = Expression.MakeMemberAccess(selector, member);
             }
 
-            var set = (IQueryable)SetMethod.MakeGenericMethod(principal).Invoke(db, null)!;
+            var set = (IQueryable)SetMethod.MakeGenericMethod(principal).InvokeDirect(db)!;
             Expression q = Expression.Call(WhereMethod.MakeGenericMethod(principal), set.Expression, Expression.Quote(Expression.Lambda(keyEq!, p)));
             q = Expression.Call(SelectMethod.MakeGenericMethod(principal, node.Type), q, Expression.Quote(Expression.Lambda(selector, p)));
             q = Expression.Call(AccessMarkers.TrustedMethod.MakeGenericMethod(node.Type), q);
@@ -320,11 +318,24 @@ internal static class RowEvaluator
     /// <summary>
     /// <c>string.Compare(a, b)</c> (string range rules) compares by the current culture in memory, so in memory it becomes
     /// <c>string.CompareOrdinal(a, b)</c>: independent of the culture, and equal to the database under binary collations only.
+    /// A range comparison with null is false, as in SQL; in memory null would sort before any string.
     /// </summary>
     private sealed class OrdinalCompare : ExpressionVisitor
     {
         private static readonly MethodInfo Compare = AccessFilterBuilder.StringCompare;
         private static readonly MethodInfo CompareOrdinal = typeof(string).GetMethod(nameof(string.CompareOrdinal), [typeof(string), typeof(string)])!;
+
+        protected override Expression VisitBinary(BinaryExpression node)
+        {
+            var visited = base.VisitBinary(node);
+            return node.NodeType is ExpressionType.LessThan or ExpressionType.LessThanOrEqual
+                       or ExpressionType.GreaterThan or ExpressionType.GreaterThanOrEqual
+                   && (node.Left as MethodCallExpression ?? node.Right as MethodCallExpression) is { } call && call.Method == Compare
+                ? Expression.AndAlso(Expression.AndAlso(NotNull(call.Arguments[0]), NotNull(call.Arguments[1])), visited)
+                : visited;
+        }
+
+        private static BinaryExpression NotNull(Expression value) => Expression.NotEqual(value, Expression.Constant(null, typeof(string)));
 
         protected override Expression VisitMethodCall(MethodCallExpression node)
             => node.Method == Compare
@@ -362,204 +373,13 @@ internal static class RowEvaluator
         private readonly object?[] _values = values;
 
         public bool Equals(NavigationKey? other)
-            => other is not null && _path == other._path && _values.SequenceEqual(other._values);
+            => other is not null && _path == other._path && KeyExpressions.Comparer.Equals(_values, other._values);
 
         public override bool Equals(object? obj) => Equals(obj as NavigationKey);
 
         public override int GetHashCode()
         {
-            var hash = new HashCode();
-            hash.Add(_path, StringComparer.Ordinal);
-            foreach (var value in _values)
-            {
-                hash.Add(value);
-            }
-
-            return hash.ToHashCode();
-        }
-    }
-
-    /// <summary>
-    /// Subqueries <c>source.Any(s =&gt; c1 &amp;&amp; ... &amp;&amp; s.Member == constant)</c> that only differ in the constant, such as the
-    /// scope check of many new rows. They run as <c>source.Where(s =&gt; c1 &amp;&amp; ... &amp;&amp; values.Contains(s.Member)).Select(s =&gt;
-    /// s.Member).Distinct()</c>. Only key-like types (integers, enums, Guid, bool) are batched here, because the database compares
-    /// strings, decimals or dates by its own rules and matching the returned values in memory would not always give the
-    /// answer of the per-row query; those checks run together in <see cref="AnyManyAsync"/> instead.
-    /// </summary>
-    private sealed class Batch
-    {
-        private static readonly MethodInfo AnyMethod = typeof(Queryable).GetMethods()
-            .Single(m => m.Name == nameof(Queryable.Any) && m.GetParameters().Length == 2);
-        private static readonly MethodInfo DistinctMethod = typeof(Queryable).GetMethods()
-            .Single(m => m.Name == nameof(Queryable.Distinct) && m.GetParameters().Length == 1);
-        private static readonly MethodInfo ListMethod = typeof(Batch).GetMethod(nameof(ListAsync), BindingFlags.NonPublic | BindingFlags.Static)!;
-        private static readonly ConcurrentDictionary<Type, ParameterExpression> Placeholders = new();
-
-        private readonly Expression _source;
-        private readonly ParameterExpression _parameter;
-        private readonly Expression? _rest;
-        private readonly Expression _member;
-
-        private Batch(Expression source, ParameterExpression parameter, Expression? rest, Expression member)
-        {
-            _source = source;
-            _parameter = parameter;
-            _rest = rest;
-            _member = member;
-        }
-
-        public List<(ParameterExpression Slot, object? Value, Expression Query)> Slots { get; } = [];
-
-        public static bool TryDecompose(Expression query, out Expression template, out object? value, out Batch batch)
-        {
-            template = null!;
-            value = null;
-            batch = null!;
-            if (query is not MethodCallExpression { Method.IsGenericMethod: true } any
-                || any.Method.GetGenericMethodDefinition() != AnyMethod
-                || StripQuote(any.Arguments[1]) is not LambdaExpression { Parameters.Count: 1 } lambda)
-            {
-                return false;
-            }
-
-            var s = lambda.Parameters[0];
-            var conjuncts = new List<Expression>();
-            Flatten(lambda.Body, conjuncts);
-            var index = -1;
-            Expression? member = null, constantSide = null;
-            for (var i = 0; i < conjuncts.Count; i++)
-            {
-                if (conjuncts[i] is not BinaryExpression { NodeType: ExpressionType.Equal } eq)
-                {
-                    continue;
-                }
-
-                var (m, c) = StripConvert(eq.Right) is ConstantExpression ? (eq.Left, eq.Right)
-                    : StripConvert(eq.Left) is ConstantExpression ? (eq.Right, eq.Left)
-                    : (null, null);
-                if (m is null || c is null || ((ConstantExpression)StripConvert(c)).Value is null || !Uses(m, s) || !IsKeyLike(m.Type))
-                {
-                    continue;
-                }
-
-                if (index >= 0)
-                {
-                    return false;
-                }
-
-                (index, member, constantSide) = (i, m, c);
-            }
-
-            if (index < 0)
-            {
-                return false;
-            }
-
-            value = Expression.Lambda<Func<object?>>(Expression.Convert(constantSide!, typeof(object))).Compile(preferInterpretation: true)();
-            if (value is null)
-            {
-                return false;
-            }
-
-            Expression? rest = null;
-            for (var i = 0; i < conjuncts.Count; i++)
-            {
-                if (i != index)
-                {
-                    rest = rest is null ? conjuncts[i] : Expression.AndAlso(rest, conjuncts[i]);
-                }
-            }
-
-            var placeholder = Placeholders.GetOrAdd(member!.Type, t => Expression.Parameter(t, "value"));
-            var match = Expression.Equal(member, placeholder);
-            var templateBody = rest is null ? match : Expression.AndAlso(rest, match);
-            template = Expression.Call(any.Method, any.Arguments[0], Expression.Quote(Expression.Lambda(templateBody, s)));
-            batch = new Batch(any.Arguments[0], s, rest, member);
-            return true;
-        }
-
-        public async Task<List<object?>> MatchingValuesAsync(DbContext db, object?[] values, bool isAsync, CancellationToken ct)
-        {
-            var array = Array.CreateInstance(_member.Type, values.Length);
-            for (var i = 0; i < values.Length; i++)
-            {
-                array.SetValue(values[i], i);
-            }
-
-            var box = Activator.CreateInstance(typeof(Box<>).MakeGenericType(array.GetType()), array)!;
-            var contains = Expression.Call(typeof(Enumerable), nameof(Enumerable.Contains), [_member.Type],
-                Expression.Property(Expression.Constant(box), nameof(Box<object>.Value)), _member);
-            var condition = _rest is null ? (Expression)contains : Expression.AndAlso(_rest, contains);
-            var elementType = _parameter.Type;
-            var where = Expression.Call(typeof(Queryable), nameof(Queryable.Where), [elementType], _source,
-                Expression.Quote(Expression.Lambda(condition, _parameter)));
-            var select = Expression.Call(typeof(Queryable), nameof(Queryable.Select), [elementType, _member.Type], where,
-                Expression.Quote(Expression.Lambda(_member, _parameter)));
-            var distinct = Expression.Call(DistinctMethod.MakeGenericMethod(_member.Type), select);
-            return await ((Task<List<object?>>)ListMethod.MakeGenericMethod(_member.Type).Invoke(null, [db, distinct, isAsync, ct])!)
-                .ConfigureAwait(false);
-        }
-
-        private static async Task<List<object?>> ListAsync<T>(DbContext db, Expression query, bool isAsync, CancellationToken ct)
-        {
-            var items = db.GetService<IAsyncQueryProvider>().CreateQuery<T>(query);
-            var list = isAsync ? await items.ToListAsync(ct).ConfigureAwait(false) : items.ToList();
-            return list.Select(v => (object?)v).ToList();
-        }
-
-        private static void Flatten(Expression e, List<Expression> into)
-        {
-            if (e is BinaryExpression { NodeType: ExpressionType.AndAlso } and)
-            {
-                Flatten(and.Left, into);
-                Flatten(and.Right, into);
-            }
-            else
-            {
-                into.Add(e);
-            }
-        }
-
-        private static Expression StripQuote(Expression e) => e is UnaryExpression { NodeType: ExpressionType.Quote } q ? q.Operand : e;
-
-        private static Expression StripConvert(Expression e)
-        {
-            while (e is UnaryExpression { NodeType: ExpressionType.Convert } u)
-            {
-                e = u.Operand;
-            }
-
-            return e;
-        }
-
-        private static bool IsKeyLike(Type type)
-        {
-            var t = Nullable.GetUnderlyingType(type) ?? type;
-            if (t.IsEnum)
-            {
-                t = Enum.GetUnderlyingType(t);
-            }
-
-            return t == typeof(int) || t == typeof(long) || t == typeof(short) || t == typeof(byte) || t == typeof(sbyte)
-                   || t == typeof(uint) || t == typeof(ulong) || t == typeof(ushort) || t == typeof(Guid) || t == typeof(bool);
-        }
-
-        private static bool Uses(Expression e, ParameterExpression p)
-        {
-            var finder = new ParameterFinder(p);
-            finder.Visit(e);
-            return finder.Found;
-        }
-
-        private sealed class ParameterFinder(ParameterExpression p) : ExpressionVisitor
-        {
-            public bool Found { get; private set; }
-
-            protected override Expression VisitParameter(ParameterExpression node)
-            {
-                Found |= node == p;
-                return node;
-            }
+            return HashCode.Combine(_path, KeyExpressions.Comparer.GetHashCode(_values));
         }
     }
 }

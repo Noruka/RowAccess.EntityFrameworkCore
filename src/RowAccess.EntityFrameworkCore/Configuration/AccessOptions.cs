@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore.Metadata;
 
@@ -16,14 +17,15 @@ public sealed class AccessOptions
     private static readonly MethodInfo ApplyConfigurationMethod = typeof(AccessOptions).GetMethod(nameof(ApplyConfiguration))!;
 
     private readonly Lock _sync = new();
-    private readonly HashSet<IModel> _models = [];
+
+    // The models already applied. Weak, so that applications that build models dynamically do not keep them all alive.
+    private readonly ConditionalWeakTable<IModel, object> _models = [];
     private Dictionary<Type, EntityAccessConfig> _entities = [];
 
     // Derived entity types of the applied models mapped to the config of their nearest registered ancestor. Kept apart
     // from _entities so that names and grants only see explicit registrations.
     private Dictionary<Type, EntityAccessConfig> _inherited = [];
     private readonly Dictionary<string, ScopeDefinition> _scopes = [];
-    private IModel? _lastModel;
     private Func<Type, string> _naming = type => Format(type.Name, EntityNameStyle.LowerCase);
 
     /// <summary>Gets or sets what happens when there is no subject. The default is <see cref="MissingIdentityBehavior.Deny"/>.</summary>
@@ -266,7 +268,7 @@ public sealed class AccessOptions
             {
                 var instance = Activator.CreateInstance(type, nonPublic: true)
                     ?? throw new InvalidOperationException($"Cannot create {type.FullName}.");
-                ApplyConfigurationMethod.MakeGenericMethod(contract.GetGenericArguments()[0]).Invoke(this, [instance]);
+                ApplyConfigurationMethod.MakeGenericMethod(contract.GetGenericArguments()[0]).InvokeDirect(this, instance);
             }
         }
 
@@ -283,16 +285,15 @@ public sealed class AccessOptions
     public void ApplyModel(IModel model)
     {
         ArgumentNullException.ThrowIfNull(model);
-        if (ReferenceEquals(Volatile.Read(ref _lastModel), model))
+        if (_models.TryGetValue(model, out _))
         {
             return;
         }
 
         lock (_sync)
         {
-            if (_models.Contains(model))
+            if (_models.TryGetValue(model, out _))
             {
-                Volatile.Write(ref _lastModel, model);
                 return;
             }
 
@@ -319,8 +320,7 @@ public sealed class AccessOptions
                     + string.Join(Environment.NewLine + "- ", errors));
             }
 
-            _models.Add(model);
-            Volatile.Write(ref _lastModel, model);
+            _models.Add(model, model);
         }
     }
 
@@ -389,7 +389,6 @@ public sealed class AccessOptions
     private void InvalidateModels()
     {
         _models.Clear();
-        Volatile.Write(ref _lastModel, null);
         Generation = new object();
     }
 

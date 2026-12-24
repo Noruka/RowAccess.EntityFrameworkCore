@@ -104,7 +104,11 @@ public class GrantMergingAndBatchingTests
             // Department 1 (Bea's) gets employees 10-14, department 2 gets 15-19.
             seed.Employees.AddRange(Enumerable.Range(10, 10).Select(i => new Employee
             {
-                Id = i, CompanyId = 1, UserId = "e" + i, DepartmentId = i < 15 ? 1 : 2, Name = "E" + i,
+                Id = i,
+                CompanyId = 1,
+                UserId = "e" + i,
+                DepartmentId = i < 15 ? 1 : 2,
+                Name = "E" + i,
             }));
             seed.SaveChanges();
         }
@@ -114,7 +118,10 @@ public class GrantMergingAndBatchingTests
         var commandsBefore = env.Commands.Count;
         bea.Vacations.AddRange(Enumerable.Range(0, 20).Select(i => new Vacation
         {
-            Id = 100 + i, CompanyId = 1, EmployeeId = 10 + i % 10, Reason = "batch",
+            Id = 100 + i,
+            CompanyId = 1,
+            EmployeeId = 10 + i % 10,
+            Reason = "batch",
         }));
         var saved = isAsync ? await bea.SaveChangesAsync() : bea.SaveChanges();
 

@@ -6,6 +6,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+Fixes from a second review of the whole code base. The public API is unchanged.
+
+### Security
+
+- **Breaking:** `EfAccessGrantStore` and `EfAccessGrantAdmin` match subject and context keys ordinally, whatever the collation of the grant table. With a case-insensitive collation (the default in SQL Server and MySQL), the subject `ana` received the grants of `Ana`, a grant for one could be taken as already stored for the other, and revoking one removed both. If grants were stored with a different case than the identifiers of the subjects or contexts, rewrite them with the exact value.
+- **Breaking:** calling `AddRowAccess` twice throws `InvalidOperationException`. The second registration replaced the configuration of the first one, so the entities of the first DbContext could be read unfiltered. Declare the entities of every DbContext in one `AccessOptions`; see "Several DbContexts" in the usage guide.
+- In `SaveChanges`, a new or modified row whose string is null no longer satisfies a `Lt` or `Le` rule on it. The database never accepted it, but the check in memory did.
+- A stored rule with an unsupported `version` is rejected when it is evaluated, not only when it is written through `IAccessGrantAdmin`.
+- A grant change invalidates the grant cache even if the request is cancelled after the change is stored. A revoked grant could stay cached until it expired.
+- `AccessContext.LoadGrantsAsync` clears the previous grants before loading, so a failed load leaves no grants instead of those of the previous subject.
+
+### Fixed
+
+- In automatic mode, exceptions raised while the filter is built (for example `AccessContextMissingException` with `MissingIdentityBehavior.Throw`) reach the caller as documented instead of wrapped in `TargetInvocationException`. The same applies to synchronous `SaveChanges` and to configuration classes.
+- `SaveChanges` can validate entities whose primary key is a shadow property (it threw `ArgumentNullException`) or a `byte[]` (it always denied the write).
+- Grants of subjects with many roles are cached: the cache key exceeded the `HybridCache` limit of 1024 characters, so they were read from the database on every request.
+- Malformed stored rules (missing values, scope or operands) throw `InvalidOperationException` with the reason instead of `NullReferenceException` or `ArgumentOutOfRangeException`.
+- EF models that are no longer used can be garbage collected; `AccessOptions` kept every model it had seen.
+
+### Changed
+
+- The library is built with the recommended .NET analyzers and code style rules as errors.
+- The `tests` workflow runs the suite on SQLite in every pull request and, when started manually, on PostgreSQL, SQL Server, MySQL and MariaDB.
+- The publish workflow runs the tests in a job without publishing permissions and pins its actions to commit SHAs.
+
 ## [10.0.0-rc.2] - 2026-12-08
 
 Second release candidate. It fixes the access-control bypasses found in the rc.1 security audit. The public API is unchanged, but some fixes change behavior: entries marked **Breaking** may require changes in models or queries that worked with rc.1.
